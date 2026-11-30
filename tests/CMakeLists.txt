@@ -9,6 +9,7 @@ add_executable(radio_tests
   test_transport_mock.cpp
   test_dsp.cpp
   test_iq_spectrum.cpp
+  test_mode_registry.cpp
   test_rsba1_proto.cpp
   test_sstv.cpp
   test_dtmf.cpp
@@ -48,6 +49,7 @@ target_link_libraries(radio_tests PRIVATE
   radio::sgp4
   radio::satellite
   radio::dsp
+  radio::modes
   Qt6::Core
   Catch2::Catch2WithMain)
 
@@ -228,6 +230,7 @@ if(BUILD_GUI AND TARGET radio::ui_common)
   find_package(Qt6 REQUIRED COMPONENTS Widgets Network)
   add_executable(radio_ui_tests
     test_dialogs.cpp
+    test_mode_buttons.cpp
     test_frequency_keypad.cpp
     test_audio_ui.cpp
     test_touch_dialog.cpp
@@ -246,7 +249,8 @@ if(BUILD_GUI AND TARGET radio::ui_common)
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/self_check_dialog.cpp"
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/touch_dialog.cpp"
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/frequency_keypad.cpp"
-    "${CMAKE_SOURCE_DIR}/apps/desktop/app/audio_stats.cpp")
+    "${CMAKE_SOURCE_DIR}/apps/desktop/app/audio_stats.cpp"
+    "${CMAKE_SOURCE_DIR}/apps/desktop/app/mode_buttons.cpp")
   target_include_directories(radio_ui_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_SOURCE_DIR}/apps/desktop")
@@ -254,6 +258,7 @@ if(BUILD_GUI AND TARGET radio::ui_common)
     radio::core
     radio::session
     radio::satellite
+    radio::modes
     Qt6::Widgets
     Qt6::Network
     Catch2::Catch2WithMain)

@@ -18,6 +18,7 @@ set(APP_SRC
   MainWindow_android.cpp
   MainWindow_actions.cpp
   MainWindow_iq.cpp
+  mode_buttons.cpp
   WaterfallWidget.cpp
   meter_widgets.cpp
   dial_widget.cpp
@@ -65,7 +66,8 @@ target_link_libraries(radio-suite PRIVATE
   radio::ft8_codec
   radio::ui_common
   radio::satellite
-  radio::iq)
+  radio::iq
+  radio::modes)
 # bus 在缺 Qt6::HttpServer 的套件（安卓交叉编译套件）里整个不建；RADIO_SUITE_HAVE_BUS
 # 由 radio_bus 的 PUBLIC 定义带进来，没链上的时候 app 侧总线相关代码走 #ifdef 分支
 if(TARGET radio::bus)

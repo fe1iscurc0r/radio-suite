@@ -10,6 +10,7 @@
 #include "app/ft8_panel.h"
 #include "app/memory_channel.h"
 #include "app/meter_widgets.h"
+#include "app/mode_buttons.h"
 #include "app/network_audio.h"
 #include "app/self_check_dialog.h"
 #include "app/set_mode_dialog.h"
@@ -22,6 +23,7 @@
 #include "aprs/aprs.h"
 #include "audio/audio_in.h"
 #include "audio/audio_out.h"
+#include "modes/mode_registry.h"
 #include "ui_common/app_settings.h"
 
 #include <QDialog>
@@ -403,21 +405,63 @@ QPushButton* MainWindow::makeBigButton(QWidget* parent, const QString& text,
   return b;
 }
 
+void MainWindow::activateMode(const QString& id) {
+  const auto spec = radio::modes::ModeRegistry::instance().find(id.toStdString());
+  if (!spec) return;
+  using radio::modes::ModeAction;
+  switch (spec->action) {
+    case ModeAction::SetCivMode:
+      if (spec->civ_mode) session_.setMode(*spec->civ_mode);
+      break;
+    case ModeAction::OpenFt8:
+      // 正常点击走按钮 toggled 接线；这里只供程序按 id 调用
+      if (ft8_big_btn_) ft8_big_btn_->setChecked(!ft8_big_btn_->isChecked());
+      break;
+    case ModeAction::OpenAprs:
+      if (aprs_big_btn_) aprs_big_btn_->setChecked(!aprs_big_btn_->isChecked());
+      break;
+    case ModeAction::OpenSstv: {
+      SstvDialog dlg(&session_, this);
+      dlg.exec();
+      break;
+    }
+    case ModeAction::OpenDtmf: {
+      DtmfDialog dlg(this);
+      dlg.exec();
+      break;
+    }
+    case ModeAction::OpenCwKeyer: {
+      radio::app::CwKeyerDialog dlg(&session_, this);
+      dlg.exec();
+      break;
+    }
+    case ModeAction::None:
+      break;  // dummy/插件只登记、不伪装成任何电台命令
+  }
+}
+
 std::vector<QPushButton*> MainWindow::buildBigButtons(QWidget* parent) {
-  aprs_big_btn_ = makeBigButton(parent, "APRS\n台流", QColor(0x00, 0x69, 0x7c));
-  aprs_big_btn_->setToolTip("APRS 工作台：地图/台站/消息/过滤器/RF+iGate");
+  // WO-276 P3：五个工作流大按键由注册表生成；新增模式只改表，不改这里。
+  workflow_btns_.clear();
+  for (auto& entry : radio::app::makeWorkflowModeButtons(parent)) {
+    const QString id = QString::fromStdString(entry.id);
+    workflow_btns_[id] = entry.button;
+    const auto spec = radio::modes::ModeRegistry::instance().find(entry.id);
+    const bool panel_toggle = spec && (spec->action == radio::modes::ModeAction::OpenFt8 ||
+                                       spec->action == radio::modes::ModeAction::OpenAprs);
+    if (!panel_toggle)
+      connect(entry.button, &QPushButton::clicked, this,
+              [this, id] { activateMode(id); });
+  }
+  aprs_big_btn_ = workflow_btns_["workflow.aprs"];
+  ft8_big_btn_ = workflow_btns_["workflow.ft8"];
+  sstv_big_btn_ = workflow_btns_["workflow.sstv"];
+  dtmf_big_btn_ = workflow_btns_["workflow.dtmf"];
+  auto* cw_big_btn_ = workflow_btns_["workflow.cw"];
   wsjtx_big_btn_ = makeBigButton(parent, "WSJT-X\n接入", QColor(0x1a, 0x23, 0x7e));
   wsjtx_big_btn_->setToolTip("WSJT-X UDP：解码/QSO/WSPR + Reply/Halt/FreeText");
-  ft8_big_btn_ = makeBigButton(parent, "FT8\n本机", QColor(0x10, 0x51, 0x6b));
-  ft8_big_btn_->setToolTip("FT8 本机解码：50003 下行音频直接解，不需要 WSJT-X");
-  sstv_big_btn_ = makeBigButton(parent, "SSTV\n发送", QColor(0x8e, 0x24, 0xaa));
-  sstv_big_btn_->setToolTip("慢扫描电视：图片→Robot36 音频（发送/接收解码）");
-  dtmf_big_btn_ = makeBigButton(parent, "DTMF\n拨号", QColor(0x00, 0x69, 0x5c));
-  dtmf_big_btn_->setToolTip("双音多频小键盘（ITU Q.23，生成 .wav）");
   auto* voice_big_btn_ = makeBigButton(parent, "VOICE\n录音", QColor(0x4a, 0x14, 0x8c));
   voice_big_btn_->setToolTip("Voice Memory：录音/列表/播放/门禁编排发射（原厂件）");
-  auto* cw_big_btn_ = makeBigButton(parent, "CW\n键控", QColor(0x5d, 0x40, 0x37));
-  cw_big_btn_->setToolTip("CW Keyer：0x17 文本发送 + 键速/侧音/半插入（原厂件）");
   auto* set_big_btn_ = makeBigButton(parent, "SET\n设置", QColor(0x37, 0x47, 0x4f));
   set_big_btn_->setToolTip("Set Mode 深设置树：0x1A 0x05 菜单项读写（原厂件）");
   auto* memch_big_btn_ = makeBigButton(parent, "MEM\n信道", QColor(0x00, 0x69, 0x5c));
@@ -427,21 +471,8 @@ std::vector<QPushButton*> MainWindow::buildBigButtons(QWidget* parent) {
   auto* check_big_btn_ = makeBigButton(parent, "自检\n台账", QColor(0x33, 0x2a, 0x1f));
   check_big_btn_->setToolTip(
       "链路与权限台账：这台设备上每条能力是真能用、被降级还是压根没编进来");
-  connect(sstv_big_btn_, &QPushButton::clicked, this, [this] {
-    // 与主会话共享（真机时同一条链）；SstvDialog 改持裸指针+父窗口生命周期
-    SstvDialog dlg(&session_, this);
-    dlg.exec();
-  });
-  connect(dtmf_big_btn_, &QPushButton::clicked, this, [this] {
-    DtmfDialog dlg(this);
-    dlg.exec();
-  });
   connect(voice_big_btn_, &QPushButton::clicked, this, [this] {
     VoiceMemoryDialog dlg(&session_, this);
-    dlg.exec();
-  });
-  connect(cw_big_btn_, &QPushButton::clicked, this, [this] {
-    radio::app::CwKeyerDialog dlg(&session_, this);
     dlg.exec();
   });
   connect(set_big_btn_, &QPushButton::clicked, this, [this] {
