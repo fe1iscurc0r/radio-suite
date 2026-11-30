@@ -2,6 +2,7 @@
 // radio-suite · dsp/digital_signal.cpp
 #include "dsp/digital_signal.h"
 
+#include <algorithm>
 #include <cmath>
 #include <random>
 
