@@ -45,6 +45,17 @@
 | 自己写 | `IIqSource` 抽象（块流 + 中心频率/采样率/格式/时间戳），与现有 `IAudioLink`/`ICivTransport` 同构；`rtl_tcp` 源（TCP、零驱动） |
 | 验收 | ① 样本库文件回放，频谱与 OnAir 截图同参数对照；② rtl_tcp 空口 30 分钟无丢块、无重排错误；③ 回放结果幂等（连跑 3 次逐 bin 一致） |
 
+**P2 落地状态（2026-11-30）**
+
+| 项 | 状态 |
+|---|---|
+| 文件源 | 已实现：cu8/cs8/ci16/cu16/cf32（大小端）、`.sigmf-data`+`.sigmf-meta`、双声道 WAV（PCM16/float32）。`apps/desktop/iq/iq_file_source.*` |
+| IIqSource | 已实现：`apps/desktop/iq/iq_source.h`（块流 + 时间戳/序号 + 采样率/中心频率），与 `IAudioLink`/`ICivTransport` 同构 |
+| rtl_tcp 源 | 已实现：`apps/desktop/iq/rtl_tcp_source.*`（异步 open → RTL0 握手 → 0x01/0x02/0x03；协议常量见 `rtl_tcp_proto.*`）。**未接主窗（P2-b）** |
+| 验收 ③ | 已验：`tests/test_iq.cpp` 合成 cs8 文件连跑 3 次，逐 bin 浮点全等 |
+| 验收 ② | 未验：无电视棒硬件；命令/数据通路用同线程假服务器做了往返用例 |
+| 验收 ① | 素材已备（`evidence/2026-11-30-onair-samples/`：dmr.cs8，2.4 MS/s @ 422.082 MHz，md5 存档），同参截图对照待 P2-b 接线后做 |
+
 ### P3 模式注册表
 
 | 项 | 内容 |
