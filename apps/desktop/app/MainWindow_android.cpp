@@ -11,6 +11,7 @@
 #include "app/satellite_panel.h"
 #include "app/satellite_tracker.h"
 #include "app/touch_dialog.h"
+#include "modes/mode_registry.h"
 #include "ui_common/app_settings.h"
 
 #include <QButtonGroup>
@@ -497,25 +498,21 @@ QHBoxLayout* MainWindow::buildModeRow(QWidget* parent) {
   // 行 1：模式组（回读驱动）+ 中继频差方向 + 中继/亚音对话框
   auto* modes = new QHBoxLayout();
   modes->setSpacing(6);
-  const std::pair<const char*, radio::core::civ::Mode> kModes[] = {
-      {"LSB", radio::core::civ::Mode::LSB}, {"USB", radio::core::civ::Mode::USB},
-      {"AM", radio::core::civ::Mode::AM},   {"CW", radio::core::civ::Mode::CW},
-      {"FM", radio::core::civ::Mode::FM},   {"WFM", radio::core::civ::Mode::WFM}};
-  for (const auto& [name, m] : kModes) {
-    auto* btn = new QPushButton(name, parent);
+  const auto radio_modes = radio::modes::ModeRegistry::instance().snapshot();
+  for (const auto& spec : radio_modes) {
+    if (spec.family != radio::modes::ModeFamily::Radio || !spec.civ_mode) continue;
+    auto* btn = new QPushButton(QString::fromStdString(spec.name), parent);
     btn->setCheckable(true);
     // 独占：制式互斥这件事不能只靠回读。点了就 setChecked(true)，而唯一的
     // 取消路径在 syncTogglesFromState()——链路没通（电台关机 / UDP 对端不应答）
     // 就一帧回读都没有，连点几个就同时亮几个（2026-10-31 真机）。
     btn->setAutoExclusive(true);
     btn->setMinimumSize(56, 34);
-    const auto mode = m;
-    connect(btn, &QPushButton::clicked, this, [this, btn, mode] {
-      session_.setMode(mode);
-      btn->setChecked(true);  // 乐观更新，250ms 回读纠偏
-    });
+    const auto mode = *spec.civ_mode;
+    const QString id = QString::fromStdString(spec.id);
+    connect(btn, &QPushButton::clicked, this, [this, id] { activateMode(id); });
     mode_btns_.push_back(btn);
-    mode_vals_.push_back(m);
+    mode_vals_.push_back(mode);
     modes->addWidget(btn);
   }
   modes->addSpacing(12);

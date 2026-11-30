@@ -74,6 +74,17 @@
 | 怎么拿 | 移植**表结构与注册 API**，不搬 392 个解码器；现有 FT8/APRS/SSTV/DTMF/CW 先迁表 |
 | 验收 | ① 迁移后全量 ctest 绿；② 新增一个 dummy 模式仅靠表登记就出现在选择器（证明表驱动成立） |
 
+**P3 落地状态（2026-11-30）**
+
+| 项 | 状态 |
+|---|---|
+| 注册表 | 已实现：`apps/desktop/modes/mode_registry.*`（稳定 id、族/动作/带宽/采样率/默认频率/测试信号；运行时 register/unregister；重复/空 id 拒绝） |
+| 电台模式行 | `buildModeRow()` 与 `mode_vals_` 改从注册表生成（6 个 CI-V 模式）；`RadioState.mode` 回读同步保持原口径 |
+| 工作流入口 | FT8/APRS/SSTV/DTMF/CW 五个大按键改由 `app/mode_buttons.*` 从同一表生成；`MainWindow::activateMode(id)` 薄适配到原有面板/对话框 |
+| dummy 验收 | `[ui][modes]`：只 `registerMode("test.ui-dummy")`，同一按钮工厂即生成 Dummy（+1、文字/tooltip 正确） |
+| 全量回归 | 本机 **304/304**；实窗点 FM→`FM/0`、点 FT8→独立面板出现（`evidence/2026-11-30-mode-registry/`） |
+| 许可 | 结构参考 OnAir `ModeTuning/registry` 思路，实现原创、无代码复制；不新增许可依赖 |
+
 ### P4 信号工作台最小版
 
 - 质量分（lock/SNR/频偏）、BPSK/QPSK 星座图、测量读数；从 `analysis_tabs.cpp`/`plot.cpp` 取思路，自己实现。

@@ -11,6 +11,7 @@
 #include <complex>
 #include <functional>
 #include <memory>
+#include <map>
 #include <vector>
 class QHBoxLayout;
 class QVBoxLayout;
@@ -82,6 +83,7 @@ class MainWindow : public QMainWindow, public std::enable_shared_from_this<MainW
   void onManualFreq();              // 手动输频 GO
   void onFrequencyKeypad();         // 数字键盘输频（手机软键盘会盖住频率区）
   void onBenchTick();     // 合成谱推进（M0 主线程；M2 移 dsp 线程）
+  void activateMode(const QString& id);  // WO-276 P3：注册表 id → 既有动作/面板
   void onMemSave();       // 本地记忆：当前频/模存入所选槽
   void onMemRecall();     // 本地记忆：取出槽内频/模
   radio::app::ReportInput selfCheckInput();  // 台账：只收集事实，判定在 device_report
@@ -165,6 +167,7 @@ class MainWindow : public QMainWindow, public std::enable_shared_from_this<MainW
   std::vector<QPushButton*> mode_btns_;  // 模式组（LSB/USB/AM/CW/FM/WFM，互斥 + 回读驱动）
   // 与 mode_btns_ 一一对应的制式值：按钮行没有 RTTY，下标≠枚举值，回读按这个比
   std::vector<radio::core::civ::Mode> mode_vals_;
+  std::map<QString, QPushButton*> workflow_btns_;  // WO-276 P3 工作流 id → 大按键
   QPushButton* att_btn_ = nullptr;       // ATT 20dB（回读驱动）
   QPushButton* nb_btn_ = nullptr;        // NB（回读驱动）
   QPushButton* nr_btn_ = nullptr;        // NR（回读驱动）
