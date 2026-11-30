@@ -21,6 +21,7 @@ set(APP_SRC
   mode_buttons.cpp
   constellation_widget.cpp
   signal_workbench.cpp
+  scanner_workbench.cpp
   WaterfallWidget.cpp
   meter_widgets.cpp
   dial_widget.cpp

@@ -105,6 +105,15 @@
 
 - 频道扫描（scan tab 思路）+ 现有 APRS 地图复用；验收：样本 IQ 上扫出预设频道列表。
 
+**P5 落地状态（2026-11-30）**
+
+| 件 | 状态 |
+|---|---|
+| 扫描核心 | `dsp/iq_scanner.*`：一次 FFT 后按预设中心/带宽积分功率、噪声底 SNR、信道内峰值；带外显式标注 |
+| 文件工作台 | `app/scanner_workbench.*`：IQ 文件/采样率/中心频率/预设信道可编辑，表格出功率/SNR/峰值；主窗状态栏入口 |
+| 验收 | 全量 **314/314**；实窗 A/B 双音打勾、empty 不检测、outside —（`evidence/2026-11-30-scanner/`） |
+| 未做 | APRS 地理地图复用、实时 rtl_tcp 扫描、自动跳频/驻留时间 |
+
 ### 明确不接
 
 Docker headless / OnAir Web（我们 bus、rigctld、MCP、PWA 已覆盖）· 插件 SDK · Rust 协议层 ·

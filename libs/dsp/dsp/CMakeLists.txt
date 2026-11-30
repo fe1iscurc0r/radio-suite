@@ -4,6 +4,7 @@ add_library(radio_dsp STATIC
   fft.cpp
   digital_signal.cpp
   iq_format.cpp
+  iq_scanner.cpp
   iq_spectrum.cpp
   iq_wav.cpp
   signal_quality.cpp
