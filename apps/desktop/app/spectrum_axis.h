@@ -17,7 +17,9 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
+#include <vector>
 
 namespace radio::app {
 
@@ -55,6 +57,34 @@ inline std::pair<double, double> clampZoomWindow(double lo, double hi,
   const double c = (lo + hi) / 2.0;
   const double new_lo = std::clamp(c - min_span / 2.0, 0.0, 1.0 - min_span);
   return {new_lo, new_lo + min_span};
+}
+
+// dB 网格刻度：落在 (floor, ceil] 内、按 step 对齐的整数值。
+// 用整数步进累加而不是「floor + k*step」的浮点乘，避免 -110 这种值印成 -109.99999。
+inline std::vector<double> dbTickValues(double floor_db, double ceil_db,
+                                        double step_db) {
+  std::vector<double> out;
+  if (!(step_db > 0.0) || !(ceil_db > floor_db)) return out;
+  const int first =
+      static_cast<int>(std::ceil(floor_db / step_db) * step_db);
+  double tick = static_cast<double>(first);
+  if (tick <= floor_db) tick += step_db;
+  for (; tick <= ceil_db; tick += step_db) out.push_back(tick);
+  return out;
+}
+
+// 瀑布着色：与 WaterfallWidget 片元着色器同一式子（t'=pow(t,0.75) 后三段线性），
+// 色标条必须用它，才和纹理里真正显示的颜色对得上。
+struct WaterfallRgb {
+  float r, g, b;
+};
+
+inline WaterfallRgb waterfallColorAt(float t) {
+  t = std::pow(std::clamp(t, 0.0f, 1.0f), 0.75f);
+  const auto band = [t](float centre) {
+    return std::clamp(1.5f - std::abs(4.0f * t - centre), 0.0f, 1.0f) * 0.95f;
+  };
+  return {band(3.0f), band(2.0f), band(1.0f)};
 }
 
 }  // namespace radio::app

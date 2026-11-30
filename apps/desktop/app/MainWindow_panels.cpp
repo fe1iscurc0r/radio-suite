@@ -121,6 +121,8 @@ void MainWindow::buildDesktopUi() {
   main_col->addLayout(func_block);
 
   waterfall_ = new WaterfallWidget(central);
+  waterfall_->setSampleRate(48000.0);
+  waterfall_->setFftSize(static_cast<int>(kFftSize));
   waterfall_->setDbRange(-110.0f, -10.0f);
   waterfall_->setMinimumHeight(260);
   waterfall_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);

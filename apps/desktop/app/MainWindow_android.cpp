@@ -129,6 +129,8 @@ void MainWindow::buildAndroidUi() {
     meters->addWidget(poswr_, 0, Qt::AlignVCenter);
     lay->addLayout(meters);
     waterfall_ = new WaterfallWidget(page);
+    waterfall_->setSampleRate(48000.0);
+    waterfall_->setFftSize(static_cast<int>(kFftSize));
     waterfall_->setDbRange(-110.0f, -10.0f);
     waterfall_->setMinimumHeight(120);
     waterfall_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);

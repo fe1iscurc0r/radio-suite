@@ -137,3 +137,32 @@ TEST_CASE("spectrum axis zoom window normalization never leaves [0,1]",
     }
   }
 }
+
+TEST_CASE("waterfall readability helpers: db ticks and colormap agree with the shader",
+          "[ui][spectrum][axis]") {
+  using radio::app::dbTickValues;
+  using radio::app::waterfallColorAt;
+
+  const auto ticks = dbTickValues(-115.0, -15.0, 10.0);
+  REQUIRE(ticks.size() == 10);
+  CHECK(ticks.front() == -110.0);
+  CHECK(ticks.back() == -20.0);
+
+  // step 不从 floor 起算时对齐到 step 的整数倍，且不含 floor 本身
+  const auto half = dbTickValues(0.0, 10.0, 2.5);
+  REQUIRE(half.size() == 4);
+  CHECK(half.front() == 2.5);
+  CHECK(half.back() == 10.0);
+
+  // 非法输入给空表，不编刻度
+  CHECK(dbTickValues(10.0, 10.0, 10.0).empty());
+  CHECK(dbTickValues(-20.0, -10.0, 0.0).empty());
+
+  // 色标与片元着色器同式：t=0 深蓝、t=1 红端（都乘了 0.95）
+  const auto lo = waterfallColorAt(0.0f);
+  CHECK(lo.r == Catch::Approx(0.0f));
+  CHECK(lo.b == Catch::Approx(0.475f));
+  const auto hi = waterfallColorAt(1.0f);
+  CHECK(hi.r == Catch::Approx(0.475f));
+  CHECK(hi.g == Catch::Approx(0.0f));
+}
