@@ -11,6 +11,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "app/waterfall_colormap.h"
+
 class QMouseEvent;
 class QWheelEvent;
 class QPainter;
@@ -39,6 +41,9 @@ class WaterfallWidget : public QOpenGLWidget, protected QOpenGLFunctions {
   // 0 = 保持解调音频口径（0..fs/2 音频偏移 kHz）
   void setRfCenter(double hz);
   double rfCenter() const { return rf_center_hz_; }
+  // 瀑布色标（WO-276 P1-c）：LUT 纹理与色标条共用 waterfall_colormap 的唯一口径
+  void setColorMap(radio::app::WaterfallMap m);
+  radio::app::WaterfallMap colorMap() const { return map_; }
   float zoomLo() const { return zoom_lo_; }
   float zoomHi() const { return zoom_hi_; }
 
@@ -116,4 +121,7 @@ class WaterfallWidget : public QOpenGLWidget, protected QOpenGLFunctions {
   qint64 last_push_ms_ = 0;
   int hover_x_ = -1;               // 光标列（像素），-1 = 不在控件上
   double rf_center_hz_ = 0.0;      // >0 = IQ 宽带口径（横轴/光标标 RF）
+  radio::app::WaterfallMap map_ = radio::app::WaterfallMap::Classic;
+  unsigned lut_tex_ = 0;           // 256×1 RGBA 色标 LUT（GL_TEXTURE1）
+  bool lut_dirty_ = true;
 };

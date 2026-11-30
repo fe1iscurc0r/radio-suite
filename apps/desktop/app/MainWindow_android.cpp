@@ -11,6 +11,7 @@
 #include "app/satellite_panel.h"
 #include "app/satellite_tracker.h"
 #include "app/touch_dialog.h"
+#include "ui_common/app_settings.h"
 
 #include <QButtonGroup>
 #include <QComboBox>
@@ -132,6 +133,11 @@ void MainWindow::buildAndroidUi() {
     waterfall_->setSampleRate(48000.0);
     waterfall_->setFftSize(static_cast<int>(kFftSize));
     waterfall_->setDbRange(-110.0f, -10.0f);
+    {
+      const QByteArray map_name =
+          radio::ui::appSettings().value("ui/waterfall_map").toString().toUtf8();
+      waterfall_->setColorMap(radio::app::waterfallMapFromName(map_name.constData()));
+    }
     waterfall_->setMinimumHeight(120);
     waterfall_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     lay->addWidget(waterfall_, 1);

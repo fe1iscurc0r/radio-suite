@@ -40,6 +40,7 @@ const char* kWaterfallFrag = R"GLSL(
 precision mediump float;
 #endif
 uniform sampler2D uTex;
+uniform sampler2D uLut;  // 256×1 色标 LUT（app/waterfall_colormap 生成）
 uniform float uRowOff;   // 环形纹理：屏幕底边对应的归一化行号
 uniform float uX0;       // 显示缩放：屏幕左缘对应的归一化列（0..1）
 uniform float uX1;       // 显示缩放：屏幕右缘对应的归一化列
@@ -47,12 +48,7 @@ varying vec2 vUv;
 void main() {
   float u = mix(uX0, uX1, vUv.x);
   float t = texture2D(uTex, vec2(u, fract(uRowOff + vUv.y))).r;
-  t = pow(t, 0.75);      // 伽马提亮暗部
-  vec3 c;
-  c.r = clamp(1.5 - abs(4.0 * t - 3.0), 0.0, 1.0);
-  c.g = clamp(1.5 - abs(4.0 * t - 2.0), 0.0, 1.0);
-  c.b = clamp(1.5 - abs(4.0 * t - 1.0), 0.0, 1.0);
-  gl_FragColor = vec4(c * 0.95, 1.0);
+  gl_FragColor = vec4(texture2D(uLut, vec2(t, 0.5)).rgb, 1.0);
 }
 )GLSL";
 
@@ -93,6 +89,7 @@ WaterfallWidget::~WaterfallWidget() {
   // 若 GL 资源仍在，在析构里释放需要先 makeCurrent
   makeCurrent();
   if (tex_) glDeleteTextures(1, &tex_);
+  if (lut_tex_) glDeleteTextures(1, &lut_tex_);
   if (quad_vbo_) glDeleteBuffers(1, &quad_vbo_);
   if (line_vbo_) glDeleteBuffers(1, &line_vbo_);
   doneCurrent();
@@ -106,6 +103,13 @@ void WaterfallWidget::setDbRange(float floor_db, float ceil_db) {
 
 void WaterfallWidget::setRfCenter(double hz) {
   rf_center_hz_ = hz;
+  update();
+}
+
+void WaterfallWidget::setColorMap(radio::app::WaterfallMap m) {
+  if (m == map_) return;
+  map_ = m;
+  lut_dirty_ = true;
   update();
 }
 
@@ -245,6 +249,22 @@ void WaterfallWidget::initializeGL() {
   // 摊成斜坡；纵向跨环尾的那一次插值取的是时间上相邻的两行，不会串画面
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 
+  // 色标 LUT（256×1 RGBA，GL_TEXTURE1）：内容由 waterfallMapLut 生成，
+  // paintGL 里 lut_dirty_ 时重建；片元着色器按 t 采样它
+  glGenTextures(1, &lut_tex_);
+  glBindTexture(GL_TEXTURE_2D, lut_tex_);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  {
+    std::vector<uint8_t> lut(256 * 4);
+    radio::app::waterfallMapLut(map_, lut.data(), 256);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 256, 1, 0, GL_RGBA,
+                 GL_UNSIGNED_BYTE, lut.data());
+    lut_dirty_ = false;
+  }
+
   // 瀑布满幅四边形（两个三角形，顶边 y=0.30 与 paintGL 绘制区带一致——
   // 静态几何一次上传；GPU 调度：paintGL 不再每帧重传 STATIC_DRAW）
   const float quad[] = {-1, -1, 1, -1, 1, 0.30f, -1, -1, 1, 0.30f, -1, 0.30f};
@@ -290,9 +310,22 @@ void WaterfallWidget::paintGL() {
   // 顶边 y=0.30：最新行在瀑布顶部，向下滚动。
   // quad 静态 VBO（initializeGL 一次上传，顶点已含 0.30 边界）
   wf_prog_.bind();
+  if (lut_dirty_) {
+    std::vector<uint8_t> lut(256 * 4);
+    radio::app::waterfallMapLut(map_, lut.data(), 256);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, lut_tex_);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 256, 1, 0, GL_RGBA,
+                 GL_UNSIGNED_BYTE, lut.data());
+    lut_dirty_ = false;
+  }
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, tex_);
   wf_prog_.setUniformValue("uTex", 0);
+  glActiveTexture(GL_TEXTURE1);
+  glBindTexture(GL_TEXTURE_2D, lut_tex_);
+  wf_prog_.setUniformValue("uLut", 1);
+  glActiveTexture(GL_TEXTURE0);
   // 瀑布只占纹理高度的 0.65（y=0.30..1.0）：偏移要减去这段，
   // 否则最新一行落在可见区之外，画面固定滞后 ~0.35 屏（约 6 秒 @15fps）。
   wf_prog_.setUniformValue(
@@ -459,14 +492,14 @@ void WaterfallWidget::paintGL() {
                    .arg(kpx, 0, 'f', kpx < 10.0 ? 2 : 1));
   }
 
-  // ③ 色标（与片元着色器同一式子，见 spectrum_axis::waterfallColorAt）
+  // ③ 色标（与片元着色器同一条 LUT 口径：app/waterfall_colormap）
   {
     const int cb_x = w - 16;
     const int cb_h = std::max(1, wf_bot - wf_top);
     constexpr int kBands = 64;
     for (int i = 0; i < kBands; ++i) {
       const float t = static_cast<float>(kBands - 1 - i) / (kBands - 1);
-      const auto c = radio::app::waterfallColorAt(t);
+      const auto c = radio::app::waterfallMapColor(map_, t);
       p.fillRect(cb_x, wf_top + i * cb_h / kBands, 10,
                  cb_h / kBands + 1, QColor::fromRgbF(c.r, c.g, c.b));
     }

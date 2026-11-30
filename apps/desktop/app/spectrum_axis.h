@@ -86,18 +86,4 @@ inline std::vector<double> dbTickValues(double floor_db, double ceil_db,
   return out;
 }
 
-// 瀑布着色：与 WaterfallWidget 片元着色器同一式子（t'=pow(t,0.75) 后三段线性），
-// 色标条必须用它，才和纹理里真正显示的颜色对得上。
-struct WaterfallRgb {
-  float r, g, b;
-};
-
-inline WaterfallRgb waterfallColorAt(float t) {
-  t = std::pow(std::clamp(t, 0.0f, 1.0f), 0.75f);
-  const auto band = [t](float centre) {
-    return std::clamp(1.5f - std::abs(4.0f * t - centre), 0.0f, 1.0f) * 0.95f;
-  };
-  return {band(3.0f), band(2.0f), band(1.0f)};
-}
-
 }  // namespace radio::app

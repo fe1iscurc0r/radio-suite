@@ -5,7 +5,10 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstring>
+
 #include "app/spectrum_axis.h"
+#include "app/waterfall_colormap.h"
 
 namespace {
 
@@ -138,10 +141,9 @@ TEST_CASE("spectrum axis zoom window normalization never leaves [0,1]",
   }
 }
 
-TEST_CASE("waterfall readability helpers: db ticks and colormap agree with the shader",
+TEST_CASE("waterfall readability helpers: db ticks align and reject bad input",
           "[ui][spectrum][axis]") {
   using radio::app::dbTickValues;
-  using radio::app::waterfallColorAt;
 
   const auto ticks = dbTickValues(-115.0, -15.0, 10.0);
   REQUIRE(ticks.size() == 10);
@@ -157,14 +159,59 @@ TEST_CASE("waterfall readability helpers: db ticks and colormap agree with the s
   // 非法输入给空表，不编刻度
   CHECK(dbTickValues(10.0, 10.0, 10.0).empty());
   CHECK(dbTickValues(-20.0, -10.0, 0.0).empty());
+}
 
-  // 色标与片元着色器同式：t=0 深蓝、t=1 红端（都乘了 0.95）
-  const auto lo = waterfallColorAt(0.0f);
-  CHECK(lo.r == Catch::Approx(0.0f));
-  CHECK(lo.b == Catch::Approx(0.475f));
-  const auto hi = waterfallColorAt(1.0f);
-  CHECK(hi.r == Catch::Approx(0.475f));
-  CHECK(hi.g == Catch::Approx(0.0f));
+TEST_CASE("waterfall colormap: ported OnAir tables are the single source for LUT and bar",
+          "[ui][spectrum][colormap]") {
+  using radio::app::WaterfallMap;
+  using radio::app::waterfallMapColor;
+  using radio::app::waterfallMapFromName;
+  using radio::app::waterfallMapLut;
+  using radio::app::waterfallMapName;
+
+  // Classic：t=0 → 首档 {6,10,20}，t=1 → 末档 {240,250,250}，t=0.5 → 第 3 档整值
+  const auto lo = waterfallMapColor(WaterfallMap::Classic, 0.0f);
+  CHECK(lo.r == Catch::Approx(6.0f / 255.0f));
+  CHECK(lo.g == Catch::Approx(10.0f / 255.0f));
+  CHECK(lo.b == Catch::Approx(20.0f / 255.0f));
+  const auto hi = waterfallMapColor(WaterfallMap::Classic, 1.0f);
+  CHECK(hi.r == Catch::Approx(240.0f / 255.0f));
+  CHECK(hi.b == Catch::Approx(250.0f / 255.0f));
+  const auto mid = waterfallMapColor(WaterfallMap::Classic, 0.5f);
+  CHECK(mid.r == Catch::Approx(30.0f / 255.0f));
+  CHECK(mid.g == Catch::Approx(100.0f / 255.0f));
+  CHECK(mid.b == Catch::Approx(140.0f / 255.0f));
+
+  // Turbo：v=0 压到黑（smoothstep 底），v=1 是 Google 原表的暗红端
+  const auto t0 = waterfallMapColor(WaterfallMap::Turbo, 0.0f);
+  CHECK(t0.r + t0.g + t0.b == Catch::Approx(0.0f).margin(1e-6));
+  const auto t1 = waterfallMapColor(WaterfallMap::Turbo, 1.0f);
+  CHECK(t1.r > 0.4f);
+  CHECK(t1.g < 0.2f);
+  CHECK(t1.b < 0.1f);
+  const auto tm = waterfallMapColor(WaterfallMap::Turbo, 0.5f);  // 中段偏绿
+  CHECK((tm.g > t0.g && tm.g > t1.g));
+
+  // Navy heat 的 15 档：第 8 档（f=8 整）是复用橙 {254,109,22}
+  const auto navy = waterfallMapColor(WaterfallMap::NavyHeat, 8.0f / 14.0f);
+  CHECK(navy.r == Catch::Approx(254.0f / 255.0f));
+  CHECK(navy.g == Catch::Approx(109.0f / 255.0f));
+  CHECK(navy.b == Catch::Approx(22.0f / 255.0f));
+
+  // 名字往返 + 未知名字回 Classic
+  CHECK(std::strcmp(waterfallMapName(WaterfallMap::NavyHeat), "navy") == 0);
+  CHECK(waterfallMapFromName("navy") == WaterfallMap::NavyHeat);
+  CHECK(waterfallMapFromName("no-such-map") == WaterfallMap::Classic);
+  CHECK(waterfallMapFromName(nullptr) == WaterfallMap::Classic);
+
+  // LUT：256 项，首项与末项与纯函数一致（量化误差 ≤1），alpha 全 255
+  std::vector<uint8_t> lut(256 * 4);
+  waterfallMapLut(WaterfallMap::Classic, lut.data(), 256);
+  CHECK(lut[0] == 6);
+  CHECK(lut[1] == 10);
+  CHECK(lut[2] == 20);
+  CHECK(lut[255 * 4] == 240);
+  CHECK(lut[255 * 4 + 3] == 255);
 }
 
 TEST_CASE("spectrum axis: IQ RF mapping is center over the full fs span",
