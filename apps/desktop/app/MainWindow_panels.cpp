@@ -18,6 +18,7 @@
 #include "app/sstv_dialog.h"
 #include "app/satellite_panel.h"
 #include "app/satellite_tracker.h"
+#include "app/scanner_workbench.h"
 #include "app/touch_dialog.h"
 #include "app/voice_memory.h"
 #include "app/wsjtx_panel.h"
@@ -190,6 +191,13 @@ void MainWindow::buildDesktopUi() {
     dlg.exec();
   });
   status_row->addWidget(signal_button_);
+  auto* scanner_button_ = new QPushButton("扫描器", central);
+  scanner_button_->setToolTip("IQ 文件预设信道扫描：功率/SNR/峰值偏移");
+  connect(scanner_button_, &QPushButton::clicked, this, [this] {
+    radio::app::ScannerWorkbench dlg(this);
+    dlg.exec();
+  });
+  status_row->addWidget(scanner_button_);
   status_row->addStretch(1);
   root->addLayout(status_row);
 
