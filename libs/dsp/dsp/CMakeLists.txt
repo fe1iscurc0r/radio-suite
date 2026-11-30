@@ -2,9 +2,11 @@
 # libradio_dsp：FFT / 瀑布帧处理 / 合成信号（纯标准库 + pocketfft，不依赖 Qt、core）
 add_library(radio_dsp STATIC
   fft.cpp
+  digital_signal.cpp
   iq_format.cpp
   iq_spectrum.cpp
   iq_wav.cpp
+  signal_quality.cpp
   waterfall_frame.cpp
   synth.cpp
   wave_io.cpp)

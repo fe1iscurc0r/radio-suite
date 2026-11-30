@@ -14,6 +14,7 @@
 #include "app/network_audio.h"
 #include "app/self_check_dialog.h"
 #include "app/set_mode_dialog.h"
+#include "app/signal_workbench.h"
 #include "app/sstv_dialog.h"
 #include "app/satellite_panel.h"
 #include "app/satellite_tracker.h"
@@ -180,7 +181,17 @@ void MainWindow::buildDesktopUi() {
   root->addLayout(body, 1);
 
   status_label_ = new QLabel(radio::app::linkStatusText(link_), central);
-  root->addWidget(status_label_);
+  auto* status_row = new QHBoxLayout();
+  status_row->addWidget(status_label_);
+  auto* signal_button_ = new QPushButton("信号工作台", central);
+  signal_button_->setToolTip("BPSK/QPSK 合成信号：质量分、频偏、EVM、星座图");
+  connect(signal_button_, &QPushButton::clicked, this, [this] {
+    radio::app::SignalWorkbench dlg(this);
+    dlg.exec();
+  });
+  status_row->addWidget(signal_button_);
+  status_row->addStretch(1);
+  root->addLayout(status_row);
 
   setCentralWidget(central);
   setMinimumSize(1180, 860);
