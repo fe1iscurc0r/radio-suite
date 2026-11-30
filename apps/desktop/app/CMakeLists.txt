@@ -19,6 +19,8 @@ set(APP_SRC
   MainWindow_actions.cpp
   MainWindow_iq.cpp
   mode_buttons.cpp
+  constellation_widget.cpp
+  signal_workbench.cpp
   WaterfallWidget.cpp
   meter_widgets.cpp
   dial_widget.cpp

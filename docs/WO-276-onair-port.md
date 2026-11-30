@@ -90,6 +90,17 @@
 - 质量分（lock/SNR/频偏）、BPSK/QPSK 星座图、测量读数；从 `analysis_tabs.cpp`/`plot.cpp` 取思路，自己实现。
 - 验收：合成信号下星座图肉眼可分四相、质量分随 SNR 单调。
 
+**P4 落地状态（2026-11-30）**
+
+| 件 | 状态 |
+|---|---|
+| 合成信号 | `dsp/digital_signal.*`：BPSK/QPSK 矩形符号 + AWGN + 频偏/初相，seed 可复现 |
+| 质量分析 | `dsp/signal_quality.*`：二阶/四相相位增量测频偏、矩估计+45° 候选旋转恢复相位、EVM/SNR/相位误差/锁/0..100 质量分/星座点 |
+| 星座 UI | `app/constellation_widget.*`：QPainter 网格/理想点/实测点/LOCK；DSP 不在 paintEvent |
+| 工作台 | `app/signal_workbench.*`：调制/采样率/sps/SNR/频偏可调，实时读数；主窗状态栏入口 |
+| 验收 | 全量 **311/311**；实窗 QPSK 四簇、质量分 91.7、SNR 27.6 dB、频偏 999.6 Hz、EVM 4.2%（`evidence/2026-11-30-signal-workbench/`） |
+| 未做 | 实时 IIqSource/麦克风/50003 输入、盲定时恢复、自适应载波环、手机端帧 |
+
 ### P5 扫描器
 
 - 频道扫描（scan tab 思路）+ 现有 APRS 地图复用；验收：样本 IQ 上扫出预设频道列表。
