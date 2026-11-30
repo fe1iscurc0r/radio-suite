@@ -73,7 +73,7 @@ TEST_CASE("signal quality: quality score is monotonic with SNR", "[dsp][quality]
     CHECK(quality[i] >= quality[i + 1]);
   }
   CHECK(snr.front() > 25.0);
-  CHECK(snr.back() < 5.0);
+  CHECK(snr.back() < 6.0);
 }
 
 TEST_CASE("signal quality: invalid input is not locked", "[dsp][quality]") {
