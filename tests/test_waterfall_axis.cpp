@@ -166,3 +166,21 @@ TEST_CASE("waterfall readability helpers: db ticks and colormap agree with the s
   CHECK(hi.r == Catch::Approx(0.475f));
   CHECK(hi.g == Catch::Approx(0.0f));
 }
+
+TEST_CASE("spectrum axis: IQ RF mapping is center over the full fs span",
+          "[ui][spectrum][axis]") {
+  using radio::app::columnToRfHz;
+  constexpr double fs = 2'400'000.0;
+  constexpr double center = 422'082'000.0;
+  // 列 0 = 中心 − fs/2，最右 = 中心 + fs/2，正中 = 中心
+  CHECK(columnToRfHz(0, 1025, fs, 0.0, 1.0, center) == center - fs / 2.0);
+  CHECK(columnToRfHz(1024, 1025, fs, 0.0, 1.0, center) == center + fs / 2.0);
+  CHECK(std::abs(columnToRfHz(512, 1025, fs, 0.0, 1.0, center) - center) < 1e-6);
+  // 缩放窗 [0.25,0.75] 显示中心 ±fs/4
+  CHECK(std::abs(columnToRfHz(0, 101, fs, 0.25, 0.75, 100e6) -
+                 (100e6 - fs / 4.0)) < 1e-6);
+  CHECK(std::abs(columnToRfHz(100, 101, fs, 0.25, 0.75, 100e6) -
+                 (100e6 + fs / 4.0)) < 1e-6);
+  // 控件未布局：返回中心（别编一个假读数）
+  CHECK(columnToRfHz(0, 1, fs, 0.0, 1.0, 100e6) == 100e6);
+}

@@ -51,10 +51,11 @@
 |---|---|
 | 文件源 | 已实现：cu8/cs8/ci16/cu16/cf32（大小端）、`.sigmf-data`+`.sigmf-meta`、双声道 WAV（PCM16/float32）。`apps/desktop/iq/iq_file_source.*` |
 | IIqSource | 已实现：`apps/desktop/iq/iq_source.h`（块流 + 时间戳/序号 + 采样率/中心频率），与 `IAudioLink`/`ICivTransport` 同构 |
-| rtl_tcp 源 | 已实现：`apps/desktop/iq/rtl_tcp_source.*`（异步 open → RTL0 握手 → 0x01/0x02/0x03；协议常量见 `rtl_tcp_proto.*`）。**未接主窗（P2-b）** |
+| rtl_tcp 源 | 已实现：`apps/desktop/iq/rtl_tcp_source.*`（异步 open → RTL0 握手 → 0x01/0x02/0x03；协议常量见 `rtl_tcp_proto.*`）。主窗接线见 P2-b |
+| 主窗接线（P2-b） | 已实现：`MainWindow_iq.cpp`（读 iq/source 或 `--iq-file/--iq-rtl/--iq-rate/--iq-center/--iq-off`）、`IqSpectrumAnalyzer` 双边谱、`WaterfallWidget::setRfCenter` 横轴改 RF（列 0 = 中心−fs/2）。点击谱区只报频率，**不联动调谐**（IQ 源不是当前受控电台） |
 | 验收 ③ | 已验：`tests/test_iq.cpp` 合成 cs8 文件连跑 3 次，逐 bin 浮点全等 |
 | 验收 ② | 未验：无电视棒硬件；命令/数据通路用同线程假服务器做了往返用例 |
-| 验收 ① | 素材已备（`evidence/2026-11-30-onair-samples/`：dmr.cs8，2.4 MS/s @ 422.082 MHz，md5 存档），同参截图对照待 P2-b 接线后做 |
+| 验收 ① | **已做（P2-b）**：同文件、同 2.4 MS/s @ 422.082 MHz，两侧截图对照见 `evidence/2026-11-30-iq-ui/`（突发位置一致；dB 绝对口径不同，只比形状） |
 
 ### P3 模式注册表
 

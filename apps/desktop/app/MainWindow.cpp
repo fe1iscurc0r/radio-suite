@@ -155,6 +155,14 @@ MainWindow::MainWindow(std::shared_ptr<radio::core::ICivTransport> transport,
   // 换算成 RF 偏移、把点的信号拉回 1 kHz 音调处；AM/FM 解调音频与 RF 频谱
   // 没有单值映射，点击只闪提示。RF 域点击要等 sidecar IQ 频谱（见调研 §8）
   connect(waterfall_, &WaterfallWidget::freqPicked, this, [this](double frac) {
+    if (iq_source_) {
+      // IQ 视图：横轴是宽带 RF，不是解调音频；v1 只报频率，不联动（IQ 源不是电台）
+      const double rf = static_cast<double>(iq_center_hz_) -
+                        iq_fs_ / 2.0 + frac * iq_fs_;
+      flashStatus(QStringLiteral("IQ 视图：%1 MHz（v1 不联动调谐）")
+                      .arg(rf / 1e6, 0, 'f', 4), false);
+      return;
+    }
     const auto s = session_.store().snapshot();
     const double audio_hz = frac * 24000.0;
     const uint64_t off = static_cast<uint64_t>(
@@ -169,6 +177,8 @@ MainWindow::MainWindow(std::shared_ptr<radio::core::ICivTransport> transport,
     }
   });
   connect(&bench_timer_, &QTimer::timeout, this, &MainWindow::onBenchTick);
+  // WO-276 P2-b：设置里配了 iq/source 就切到 IQ 宽带源（onBenchTick 内分流）
+  initIqFromSettings();
   // 33 ms ≈ 30 fps。不能更慢：FFT 窗只有 2048/48000 = 42.7 ms，原来 66 ms
   // 一拍等于每两拍之间有 23 ms 音频根本没被分析过（信号会整段漏掉），
   // 画面上也就是这种一格一格的段落感
@@ -416,6 +426,10 @@ radio::app::SatelliteTracker* MainWindow::satTracker() {
 }
 
 void MainWindow::onBenchTick() {
+  if (iq_source_) {  // IQ 宽带源优先（WO-276 P2-b）
+    iqTick();
+    return;
+  }
   // 网络音频开启且已收到下行：频谱直接用真实 RX PCM；否则回落到合成谱
   const bool live = network_audio_ && network_audio_->active() && rx_have_;
   if (live) {

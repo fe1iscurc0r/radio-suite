@@ -35,6 +35,10 @@ class WaterfallWidget : public QOpenGLWidget, protected QOpenGLFunctions {
   void setSampleRate(double hz) { sample_rate_hz_ = hz; }
   // 分析器 FFT 点数（RBW = fs/bins）；0 = 未知，退回按显示列数标注「列宽」
   void setFftSize(int bins) { fft_bins_ = bins; }
+  // IQ 宽带显示（WO-276 P2-b）：中心频率 > 0 时横轴与光标改标 RF（MHz）；
+  // 0 = 保持解调音频口径（0..fs/2 音频偏移 kHz）
+  void setRfCenter(double hz);
+  double rfCenter() const { return rf_center_hz_; }
   float zoomLo() const { return zoom_lo_; }
   float zoomHi() const { return zoom_hi_; }
 
@@ -111,4 +115,5 @@ class WaterfallWidget : public QOpenGLWidget, protected QOpenGLFunctions {
   double row_interval_ms_ = 0.0;   // pushRow 间隔 EMA（时间轴用实测，不猜帧率）
   qint64 last_push_ms_ = 0;
   int hover_x_ = -1;               // 光标列（像素），-1 = 不在控件上
+  double rf_center_hz_ = 0.0;      // >0 = IQ 宽带口径（横轴/光标标 RF）
 };

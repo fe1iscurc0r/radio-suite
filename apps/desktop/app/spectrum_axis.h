@@ -45,6 +45,19 @@ inline double columnToAudioHz(int x, int width, double sample_rate_hz,
   return std::clamp((lo + frac * (hi - lo)) * nyquist, 0.0, nyquist);
 }
 
+// IQ 宽带口径（WO-276 P2-b）：列 0 = 中心 − fs/2，最右 = 中心 + fs/2，
+// 返回的是 RF 频率（Hz）。缩放窗语义与上面同一条轴（窗是列轴的比例）。
+inline double columnToRfHz(int x, int width, double sample_rate_hz,
+                           double zoom_lo, double zoom_hi, double center_hz) {
+  if (width <= 1 || sample_rate_hz <= 0.0) return center_hz;
+  const double frac =
+      static_cast<double>(std::clamp(x, 0, width - 1)) / (width - 1);
+  const double lo = std::clamp(zoom_lo, 0.0, 1.0);
+  const double hi = std::clamp(zoom_hi, lo, 1.0);
+  return center_hz - sample_rate_hz / 2.0 +
+         (lo + frac * (hi - lo)) * sample_rate_hz;
+}
+
 // 把用户给的缩放窗修成合法形状：落在 [0,1] 内、且跨度不小于 min_span
 // （再窄就没有信息量了）。窄窗靠边时**平移**而不是外扩——这就是原来那个 bug 的根：
 // 旧代码在 0.99..1.00 这种请求上算出 0.987..1.003，右半边直接越出奈奎斯特。
