@@ -69,6 +69,13 @@ if(RADIO_SUITE_UDP AND Qt6Network_FOUND)
   target_link_libraries(radio_tests PRIVATE Qt6::Network)
 endif()
 
+# WO-276 P2：IQ 格式/文件源/rtl_tcp（假服务器往返）。文件源与格式转换
+# 是纯标准库；涉及 RtlTcpSource 的用例需要 Qt6::Network（radio_iq 内建）。
+if(TARGET radio::iq AND Qt6Network_FOUND)
+  target_sources(radio_tests PRIVATE test_iq.cpp)
+  target_link_libraries(radio_tests PRIVATE radio::iq)
+endif()
+
 add_executable(radio_session_tests
   test_session_tx.cpp
   test_tcp_gateway.cpp)
