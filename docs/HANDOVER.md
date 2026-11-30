@@ -705,6 +705,47 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
   在 Clang 报 narrowing，须 `static_cast<uint8_t>`；③ 类内默认成员初始化器
   （`SimConfig`）不可作类外默认实参，须重载。
 
+### 2026-11-30 加段：WO-276 P1-b / P2 / P2-b（OnAir 接入与 IQ 宽带首用）
+
+- **合并序列**（时间正序）：#84 证据基线 → #85 P1-b 可读性层 → #86 P2 IQ 源层
+  → #87 P2-b 主窗接线。合并提交：#85 `ea188ef`、#86 `991a05d`、#84 `8f68e58`、
+  #87 `77ec4e5`（`git merge-base --is-ancestor <sha> origin/main` 自查）。
+- **内容**：
+  - **#85**：瀑布可读性层——dB 网格/标尺、RBW（用真实 FFT 点数）、色标、
+    时间轴、频率采样率口径、hover 光标读数；实窗截帧在
+    `evidence/2026-11-30-readability/`。全量 287/287。
+  - **#86**：IQ 源层——`libs/dsp` 的五格式转换（cu8/cs8/ci16/cu16/cf32，大小端）
+    + SigMF `core:datatype` 映射 + 双声道 WAV 当 IQ；`apps/desktop/iq` 的
+    `IIqSource`/`IqFileSource`/`RtlTcpSource`/`rtl_tcp_proto`。**rtl_tcp 线协议**：
+    12 字节 `RTL0` dongle info（BE）+ 5 字节 `{cmd,param(BE)}` 命令 + 裸 cu8 数据流
+    （无分块头，事实取自 osmocom rtl-sdr `src/rtl_tcp.c`，未复制代码）。
+    验收③幂等：合成 cs8 连跑 3 次逐 bin 浮点全等。
+  - **#87**：主窗接线——设置 `iq/source`（`file:<path>` / `rtl:<host>:<port>`）
+    或命令行 `--iq-file/--iq-rtl/--iq-rate/--iq-center/--iq-off`（写入设置，持久）；
+    30 fps 按墙钟预算拉块 → `IqSpectrumAnalyzer` 2048 点复数双边谱（fftshift，
+    满幅复指数 = 0 dB）→ 1024 显示列 → 原瀑布管线；`WaterfallWidget::setRfCenter`
+    让横轴/光标改标 RF MHz（`spectrum_axis::columnToRfHz`，列 0 = 中心 − fs/2，带单测）。
+    点击谱区在 IQ 模式只报频率、不联动调谐。全量 299/299。
+  - **验收①同源对照**：`files.on-air.dev` 的 dmr.cs8（2.4 MS/s @ 422.082 MHz，
+    md5 `bac29c41119c62b77057504b6017419c`，二进制不入库）喂两侧：
+    我们 `--iq-file … --iq-rate 2400000 --iq-center 422082000`，OnAir
+    `--file … --rate 2.4 --freq 422.082 --dvb --shot … --shotdelay 10`
+    （`--rate/--freq` 必须在 `--file` 之后，`--file` 会重置成 10 Msps）。
+    截图与对照表在 `evidence/2026-11-30-iq-ui/`：突发位置一致；**dB 绝对口径不同**
+    （我们 = 满幅复指数 0 dB 的幅度谱，OnAir 按其显示口径），只比形状/位置/底噪起伏。
+  - **未验（显式）**：验收② rtl_tcp 真硬件 30 分钟无丢块（无电视棒，仅假服务器往返）；
+    IQ 视图下的 hover 截帧；手机端 IQ 入口。
+- **当日 CI 口径**：Linux 腿全绿；本机 MSVC 14.44 + Qt 6.8.3 构建并通过全部用例
+  （与 Windows 腿同构）；当日 GitHub Actions 池退化——macOS 腿多轮卡在 Build
+  30–60 min 不返回、Windows 单腿 50 min+，故 #84/#85/#87 按「本机同构构建 +
+  Linux 绿」合并，#86 三腿全绿后合并；main 侧 CI 会随后补跑。
+- 用法一行：`radio-suite.exe --mock --iq-file "D:\…\dmr.cs8" --iq-rate 2400000
+  --iq-center 422082000`；电视棒：先起 `rtl_tcp`，再 `--iq-rtl 127.0.0.1:1234`；
+  `--iq-off` 清除持久化设置。
+- **回滚点**：本段合并前 main = `8f68e58`（#84 合并之后）。倒序撤：
+  `git revert -m 1 77ec4e5`（#87）→ `git revert -m 1 8f68e58`（#84）→
+  `git revert -m 1 991a05d`（#86）→ `git revert -m 1 ea188ef`（#85）。
+
 
 ## 7. 已知坑（省接手人时间）
 
@@ -810,6 +851,7 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
 
 21. **Git Bash heredoc 写 .bat 会把 `>nul` 改写成 `>/dev/null`**：`call vcvars64.bat >nul 2>&1` 的重定向被换掉后 cmd 找不到该路径，vcvars 没执行，编译立刻报标准库头缺失（`qglobal.h(13): C1083 type_traits`）。批处理一律用写文件工具生成。同批装包坑：`pm install` 前后都比设备 `base.apk` 与构建产物的 md5，不一致就是装了旧包（2026-11-22 因此误判过一次「卫星页没进包」）。
 22. **链路活性只能用单调时钟**：`replyAgeMs`/`refreshLinkLiveness` 曾用墙钟，NTP 或 VM 挂起回拨时「tick 判死用的 now」与「请求时现算 age 的 now」会自相矛盾（`test_bus_link_health.cpp:186` 偶发失败，本机实测到一次会话里日期跨了几天）。已改 `steady_clock`（`session.cpp` 的 `monoMs()`，+1 避开 `last_rx_ms_==0` 的「从未收到」哨兵）；PTT 剩余秒数仍按墙钟。Linux + Qt 6.10 GUI 构建下 bus 用例 30/30。
+23. **Qt socket 不能随手丢进裸 `std::thread` 里当服务端/客户端跑**（2026-11-30 踩穿）：线程没有 QEventDispatcher 时，`QTcpServer` 在 `listen()` 阶段建的 `QSocketNotifier` 会失效——客户端 TCP 已 `connect` 成功，服务端 `newConnection` 永不触发；即便补一个 0 ms `QEventLoop` 预热把 accept 救活，工作线程里的写缓冲仍可能不落地（对端 3 s 收不到 12 字节）。正解是**异步 open + 单线程 `processEvents` 泵**（`RtlTcpSource` 即此形态：open 只发起连接，RTL0 握手在事件循环里完成并 emit `opened()`），测试与产品同用一个线程模型。另：带消费语义的 `pumpUntil` 谓词在循环判定后不要再多调一次（会把已排空的 `readBlock()` 调成假阴性）。
 ## 8. 工单脉络
 
 | 单 | 主题 | 交付 |
