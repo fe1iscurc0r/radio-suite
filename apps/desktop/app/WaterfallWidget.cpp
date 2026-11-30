@@ -104,6 +104,11 @@ void WaterfallWidget::setDbRange(float floor_db, float ceil_db) {
   update();
 }
 
+void WaterfallWidget::setRfCenter(double hz) {
+  rf_center_hz_ = hz;
+  update();
+}
+
 void WaterfallWidget::pushRow(const uint8_t* row, int cols) {
   if (cols != kTexW) return;  // 显示列数在 M0 固定；M2 缩放时重映射
   const qint64 now = QDateTime::currentMSecsSinceEpoch();
@@ -396,16 +401,24 @@ void WaterfallWidget::paintGL() {
   
   for (int k = 0; k <= 4; ++k) {
     const int x = static_cast<int>(k / 4.0 * (w - 1));
-    const float khz =
-        static_cast<float>(radio::app::columnToAudioHz(
-            x, w, sample_rate_hz_, zoom_lo_, zoom_hi_) /
-            1000.0);
-    const QString label = khz < 9.95f ? QString::number(khz, 'f', 1) + "k"
-                                      : QString::number(static_cast<int>(khz + 0.5f)) + "k";
+    QString label;
+    if (rf_center_hz_ > 0.0) {
+      // IQ 宽带：列 0 = 中心 − fs/2，直接标 RF（MHz，三位小数）
+      const double rf = radio::app::columnToRfHz(
+          x, w, sample_rate_hz_, zoom_lo_, zoom_hi_, rf_center_hz_);
+      label = QString::number(rf / 1e6, 'f', 3);
+    } else {
+      const double hz = radio::app::columnToAudioHz(
+          x, w, sample_rate_hz_, zoom_lo_, zoom_hi_);
+      const float khz = static_cast<float>(hz / 1000.0);
+      label = khz < 9.95f ? QString::number(khz, 'f', 1) + "k"
+                          : QString::number(static_cast<int>(khz + 0.5f)) + "k";
+    }
     p.drawText(std::max(0, x - 14), height() - 6, 44, 14,
                Qt::AlignLeft | Qt::AlignVCenter, label);
   }
-  p.drawText(w - 96, 6, 90, 14, Qt::AlignRight | Qt::AlignVCenter, "音频偏移 kHz");
+  p.drawText(w - 96, 6, 90, 14, Qt::AlignRight | Qt::AlignVCenter,
+             rf_center_hz_ > 0.0 ? "频率 MHz" : "音频偏移 kHz");
 
   // ---- P1-b 可读性层（与 OnAir 基线对比后补的六件）----
   // 区带几何与 paintGL 的 NDC 约定同源：谱线 0.34..0.96，瀑布 0.30..-1
@@ -480,12 +493,10 @@ void WaterfallWidget::paintGL() {
     }
   }
 
-  // ⑤ 光标读数（竖直准线 + 音频偏移 + 该列 dB）
+  // ⑤ 光标读数（竖直准线 + 频率 + 该列 dB）
   if (hover_x_ >= 0 && hover_x_ < w) {
     p.setPen(QPen(QColor(255, 255, 255, 60), 1.0));
     p.drawLine(hover_x_, 0, hover_x_, height());
-    const double hz = radio::app::columnToAudioHz(
-        hover_x_, w, sample_rate_hz_, zoom_lo_, zoom_hi_);
     const int col = std::clamp(
         static_cast<int>(static_cast<double>(hover_x_) / (w - 1) * (kTexW - 1)),
         0, kTexW - 1);
@@ -493,10 +504,21 @@ void WaterfallWidget::paintGL() {
     p.fillRect(QRect(r.x() - 2, r.y() - 1, r.width() + 2, r.height() + 2),
                QColor(0, 0, 0, 120));
     p.setPen(QColor(255, 213, 79, 230));
-    p.drawText(r, Qt::AlignLeft | Qt::AlignVCenter,
-               QString("★ %1 kHz · %2 dB")
-                   .arg(hz / 1000.0, 0, 'f', 2)
-                   .arg(line_db_[static_cast<size_t>(col)], 0, 'f', 1));
+    if (rf_center_hz_ > 0.0) {
+      const double rf = radio::app::columnToRfHz(
+          hover_x_, w, sample_rate_hz_, zoom_lo_, zoom_hi_, rf_center_hz_);
+      p.drawText(r, Qt::AlignLeft | Qt::AlignVCenter,
+                 QString("★ %1 MHz · %2 dB")
+                     .arg(rf / 1e6, 0, 'f', 4)
+                     .arg(line_db_[static_cast<size_t>(col)], 0, 'f', 1));
+    } else {
+      const double hz = radio::app::columnToAudioHz(
+          hover_x_, w, sample_rate_hz_, zoom_lo_, zoom_hi_);
+      p.drawText(r, Qt::AlignLeft | Qt::AlignVCenter,
+                 QString("★ %1 kHz · %2 dB")
+                     .arg(hz / 1000.0, 0, 'f', 2)
+                     .arg(line_db_[static_cast<size_t>(col)], 0, 'f', 1));
+    }
   }
   // 框选橡皮筋：两根竖线 + 中间淡琥珀填充
   if (pressed_ && dragging_) {

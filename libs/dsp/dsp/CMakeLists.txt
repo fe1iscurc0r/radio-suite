@@ -3,6 +3,7 @@
 add_library(radio_dsp STATIC
   fft.cpp
   iq_format.cpp
+  iq_spectrum.cpp
   iq_wav.cpp
   waterfall_frame.cpp
   synth.cpp

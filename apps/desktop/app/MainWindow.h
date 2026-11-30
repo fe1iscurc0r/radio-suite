@@ -8,6 +8,7 @@
 #include <QPushButton>
 #include <QTimer>
 #include <cstdint>
+#include <complex>
 #include <functional>
 #include <memory>
 #include <vector>
@@ -27,8 +28,10 @@ class QWidget;
 #include "logbook/logbook.h"
 #endif
 #include "dsp/fft.h"
+#include "dsp/iq_spectrum.h"
 #include "dsp/synth.h"
 #include "dsp/waterfall_frame.h"
+#include "iq/iq_source.h"
 
 class QListWidget;
 namespace radio::app {
@@ -213,4 +216,16 @@ class MainWindow : public QMainWindow, public std::enable_shared_from_this<MainW
   std::vector<float> col_db_;
   std::vector<float> col_peak_;  // 峰值保持列（与 col_db_ 同步降采样）
   std::vector<uint8_t> row_bytes_;
+
+  // WO-276 P2-b：IQ 宽带源（电视棒/文件回放）覆盖音频谱。
+  // 设置键 iq/source（"file:<路径>" 或 "rtl:<host>:<port>"）+ iq/sample_rate/
+  // iq/center_hz；initIqFromSettings() 在构造尾部拉起，开启后 onBenchTick 走 iqTick()。
+  std::unique_ptr<radio::iq::IIqSource> iq_source_;
+  std::unique_ptr<radio::dsp::IqSpectrumAnalyzer> iq_analyzer_;
+  std::vector<std::complex<float>> iq_frame_;  // 攒帧用（kFftSize 为界）
+  double iq_fs_ = 0.0;
+  uint64_t iq_center_hz_ = 0;
+  qint64 iq_last_tick_ms_ = 0;
+  void initIqFromSettings();
+  void iqTick();
 };
