@@ -746,6 +746,36 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
   `git revert -m 1 77ec4e5`（#87）→ `git revert -m 1 8f68e58`（#84）→
   `git revert -m 1 991a05d`（#86）→ `git revert -m 1 ea188ef`（#85）。
 
+### 2026-11-30 续：WO-276 P3 / P4 / P5（模式注册表、信号工作台、扫描器）
+
+- **合并序列**：#90 P3 → merge `3e108ad`；#91 P4 → merge `1844102`；
+  #92 P5 → merge `53e8f19`。三个 head 都用 `merge-base --is-ancestor` 逐个实证在 main。
+- **P3 模式注册表**：`apps/desktop/modes/mode_registry.*`（稳定 id/族/动作/带宽/
+  采样率/默认频率/测试信号，运行时 register/unregister、重复/空 id 拒绝）。内置 6 个
+  CI-V 模式 + FT8/APRS/SSTV/DTMF/CW 五个工作流；`buildModeRow()` 与五个工作流大按键
+  改从表生成，`MainWindow::activateMode(id)` 薄适配原有面板/对话框。dummy
+  `ModeAction::None` 且无 `civ_mode`，只登记表就由同一按钮工厂生成（`[ui][modes]`）。
+  全量 **304/304**；实窗点 FM→`FM/0`、点 FT8→独立面板。
+- **P4 信号工作台**：`dsp/digital_signal.*` 合成 BPSK/QPSK；
+  `dsp/signal_quality.*` 用二阶/四相相位增量测频偏、矩估计 + 45° 候选旋转消歧，
+  输出 EVM/SNR/相位误差/锁/0..100 质量分/星座点；`app/constellation_widget.*` +
+  `app/signal_workbench.*` 提供可调工作台，主窗状态栏入口。全量 **311/311**；
+  实窗 QPSK 四簇、质量分 91.7、SNR 27.6 dB、频偏 999.6 Hz、EVM 4.2%。
+  证据 `evidence/2026-11-30-signal-workbench/`。
+- **P5 扫描器**：`dsp/iq_scanner.*` 一次 FFT 后按预设信道积分功率/噪声底 SNR/峰值；
+  `app/scanner_workbench.*` 选 IQ 文件、设采样率/中心、编辑预设信道，表格出结果，
+  主窗状态栏入口。全量 **314/314**；实窗 A/B 双音打勾、empty 2.2 dB 不检测、
+  outside —。证据 `evidence/2026-11-30-scanner/`（含 8 KB cs8 样本，md5
+  `d434fcab7e46cfd3176eaf9e8544b234`）。
+- **未验**：P4 实时 IIqSource/盲定时/自适应载波；P5 APRS 地理地图复用/实时 rtl_tcp/
+  自动跳频；手机端入口均未接。WO-277 USB 串口仍待离线骨架与实物验收。
+- **CI 口径**：本机 MSVC 14.44 + Qt 6.8.3 全绿；Linux 腿全绿；当日 Actions 池
+  仍有 macOS 排队/Windows 单腿 50 min+ 的退化，#90/#91/#92 按「本机同构 + Linux 绿」
+  合并，main 侧 CI 随后补跑。
+- **回滚点**：本段合并前 main = `1ee8a51`。倒序撤：
+  `git revert -m 1 53e8f19`（#92）→ `git revert -m 1 1844102`（#91）→
+  `git revert -m 1 3e108ad`（#90）。
+
 
 ## 7. 已知坑（省接手人时间）
 
