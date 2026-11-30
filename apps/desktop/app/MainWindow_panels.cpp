@@ -124,6 +124,12 @@ void MainWindow::buildDesktopUi() {
   waterfall_->setSampleRate(48000.0);
   waterfall_->setFftSize(static_cast<int>(kFftSize));
   waterfall_->setDbRange(-110.0f, -10.0f);
+  {
+    // 色标：设置键 ui/waterfall_map（classic/turbo/viridis/inferno/grey/sdrpp/navy/amber/paper）
+    const QByteArray map_name =
+        radio::ui::appSettings().value("ui/waterfall_map").toString().toUtf8();
+    waterfall_->setColorMap(radio::app::waterfallMapFromName(map_name.constData()));
+  }
   waterfall_->setMinimumHeight(260);
   waterfall_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
   main_col->addWidget(waterfall_, 1);
