@@ -234,10 +234,10 @@ b20：`web/protocol.py` `SCOPE_HEADER_SIZE = 16`，`encode_scope_frame()`
   唯 `subscribe` 命令已消失，spike 已改。
 - `/api/v1/audio` 的 8B 帧头（codec/sequence/sample_rate Hz÷100）—— **未核**，
   且 rigctld 后端无音频源，需真机或 LAN 才能实测。
-- `rigs/ic705.toml` 的 `[menu]` 地址表（`set_mode_dialog.cpp` 的出处）—— **未核**，
-  `rigs/` 目录本次变更 14 个文件（W7.4）。
-- `commands/memory.py:build_memory_contents_set`（`core/civ.cpp:702` 的出处）—— **未核**，
-  `commands/` 变更 34 个文件（W7.4）。
+- ~~`rigs/ic705.toml` 的 `[menu]` 地址表~~ —— **已核**（见 §6a）：14 条预设 13 条在两版
+  都有同地址证据、零回归；`[menu]` 节名不存在，注释出处需写准。
+- ~~`commands/memory.py:build_memory_contents_set`~~ —— **已核**（见 §6b）：b20 确实是
+  26 字节块（我们移植无错），但 3.6.5 已改版为 47+16 表驱动且存两份 → **新工项 W7.4a**。
 - 我们 `apps/desktop/bus/rigctld_server.cpp` 对 3.6.5 新增两字段
   （`repeater_offset_hz`、`dcd`）是否需要回话 —— 倾向"不需要"（rigctld 后端不读），
   **未实跑验证**。
@@ -249,3 +249,44 @@ b20：`web/protocol.py` `SCOPE_HEADER_SIZE = 16`，`encode_scope_frame()`
 - 新增一条正向发现：3.6.5 在**关键路径读不到**时不再无限挂起，而是
   `reason=critical_path_unanswered` + 退出码 1 响亮失败（LAN 后端对不上电台时实测得到），
   即我们 issue 里的形态 (c) 安全网也已落地。
+
+## 6. 菜单地址与内存写记录（W7.4，2026-12-15 逐项核）
+
+### 6a. `set_mode_dialog.cpp` 的 14 条菜单预设：**13 条对齐，无升版回归**
+
+`rigs/ic705.toml` 从 1452 行增至 1657 行，**顶层节 127 → 134，零删除**（新增
+`[usb]`、`[memory.write_layout]`、3 条 `state_acquisition.field_policies`、
+`[[freq_ranges.ranges]]`）。逐条按 `(group,item)` 十六进制字面在两版 toml 里检索：
+
+- 命中 13/14，且行号一致平移 +205（说明条目本身没动）。
+- **不存在 `[menu]` 这一节**：本仓那条注释「地址来源：rigplane rigs/ic705.toml
+  `[menu]`」措辞不准，实际散落在其它节与注释里（例：`Dot/Dash Ratio` 见注释
+  「wfview IC-705: Dash Ratio 0x1A 0x05 0x02 0x52」）。
+- 唯一未命中：`01 70 UTC Offset` **两版都无字面**——不是升版引入的差异，
+  是本仓该条出处标注不精确（真出处应是 CI-V Reference Guide p.9/p.20）。
+
+⇒ 菜单表**不需要改**，只需把注释里的出处写准。
+
+### 6b. 内存写通道 `1A 00`：b20 的 26 字节块已被上游改版为 **47+16，且存两份**
+
+本次复核最该记住的一条。
+
+| 项 | 本仓 `core/civ.cpp:writeMemoryChannelFrame`（照 b20 移植） | rigplane 3.6.5 |
+|---|---|---|
+| 块形状 | `bytearray(26)`：scan[0]、freq[1:6]、mode[6]、filter[7]、`datamode<<4｜tonemode`[8]、tone[9:12]、tsql[12:15]、name[15:25]、保留 1 | **表驱动**：`select + 47 字节块 + 16 字节名`，`record_length = 64`，`copies = 2` |
+| 名字段 | 10 字节 ASCII 截断 | 16 字节 |
+| group | **完全没有** | `[memory] addressing = "group_channel"`，group 0–99 / channel 0–99；`MemoryChannel.group` 留 `None` 直接**拒写**（不静默写 group 0） |
+| 覆盖字段 | 8 项 | 14 项，多出 `duplex_tone`、`digital_squelch`(fixed 00)、`dtcs`(3)、`dv_code`(fixed 00)、`duplex_offset`(3, 100 Hz 单位)、`callsigns`(24 字节填 0x20) |
+| 出处 | 指向 `commands/memory.py:build_memory_contents_set` | MOR-3644，IC-705 CI-V Reference Guide (A7560-8EX-1 Jul.2020) **p.17**：表格把通道块的位置标号印**两遍**，NOTE 明说第二块是 Split 开时的 TX 数据，"即使 Split 关也要填，建议填同样数据" |
+
+判定：**b20 时代我们移植得没错**（b20 函数体就是 `payload = bytearray(26)`，逐字段一致）；
+错的是"它到现在仍然对"这个假设——3.6.5 已按指南把这块重做。
+
+⚠ 风险等级：这是**往电台写真值**的路径。按 3.6.5 口径，我们当前帧缺 group、块短 21 字节、
+名短 6 字节、少第二份——轻则电台 NAK，重则写坏频道内容。
+
+⇒ 拆出 **W7.4a**：`MemoryChannel` 需补 `group / dtcs / duplex_offset / duplex_tone /
+callsigns`，写侧改表驱动 + 两份拷贝 + 值域校验（tone 走 `[ctcss] standard_50`、
+`default_tone_centihz = 8850`、`clear = "1a00_ff"`）。
+**本机没有可连的 IC-705，不得盲改后当真机验证过**：实现与逐字段单测可以先做，
+验收门必须留一条"真机写一个频道再读回比对"。

@@ -40,6 +40,27 @@ mock 应答集（10 条去重命令即覆盖 rigctld 后端真正会发的读）
 `rigplane-core#4352` 已由 3.6.5 修复。源码依据与上游回复留档见
 `docs/upstream-rigplane-issue.md` 末尾「2026-12-15 上游回复与复测」一节。
 
+## 移植表复核工装（W7.4）
+
+`toml_probe.py`：只读比对，不写仓内任何文件。
+
+```bash
+python tools/upstream/toml_probe.py \
+    --b20 C:/Users/ASUS/python-sdk/python3.13.2/Lib/site-packages/rigplane \
+    --new D:/tmp/rp365/.venv/Lib/site-packages/rigplane
+```
+
+判据（2026-12-15 实测，结论详见 `docs/engine/rigplane-api-notes.md` §6）：
+
+- `rigs/ic705.toml`：1452 → 1657 行，顶层节 127 → 134，**零删除**。
+- 14 条菜单预设：**13 条在两版都有同地址字面证据**，行号一致平移 +205；
+  唯一 `01 70 UTC Offset` 两版皆无（本仓出处标注问题，非升版差异）。
+- **`[menu]` 这一节不存在**——`set_mode_dialog.cpp:30` 的注释措辞要改。
+- `build_memory_contents_set`：b20 = `bytearray(26)`；3.6.5 = 表驱动
+  `record_length=64`（`select + 47 块 + 16 名`）、`copies=2`、
+  `[memory] addressing="group_channel"`（group 未给直接拒写）
+  → **拆出 W7.4a**，写侧要重做，且**必须真机写读回**才算验收。
+
 ## ws_probe.py — `/api/v1/ws` 契约探针（W7.3）
 
 复用本目录 `gate_probe.py` 的 rigctld mock，起 3.6.5 sidecar 后按本仓 spike 的

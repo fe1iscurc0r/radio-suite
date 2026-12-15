@@ -578,7 +578,9 @@ ctest --test-dir build -R "sgp4|satellite|tle check" --output-on-failure   # 10 
 | | **✅ 2026-12-15 完成（`63c777f`）**：fixture 由上游 `encode_scope_frame_v2` 生成（非手写）；`engine-spike` 补 v2 订阅握手（不发 subscribe 在 3.6.5 下永远收不到帧）。判据实跑：`radio_tests` **[engine] 47 断言 / 3 用例全绿**，全量 **191 用例 / 29724 断言全绿**，`engine-spike.exe` 编译通过 | 残留：真机 v2 报文样本未取到（上游 LAN sim 对 scope 波形 NAK `0x27`），见 `tools/upstream/README.md` |
 | W7.3 | 复核 `/api/v1/ws` cmd envelope（`set_freq`/`ptt`/`subscribe`）与订阅握手 | 用 3.6.5 sidecar + 自有 mock 发一条 `set_freq`，断言 `command_lifecycle` 字段名与 b20 落图一致；不一致则改本仓 `scope_wire` envelope 构造并记差异 | W7.1 |
 | | **✅ 2026-12-15 完成**：工装 `tools/upstream/ws_probe.py`（可重跑）。三条命令 `ok:true` 实测通过；**`subscribe` 已消失**、`state_update` 连上即推、**`command_lifecycle` 整场 0 条**（只推已 ack 的发起 session）。spike 相应改：去掉 subscribe、指标 3 改 response-id 关联计时。结论落 `docs/engine/rigplane-api-notes.md` §3b。⚠ 探针 RTT ≈2s 是 mock 的状态确认窗口，**不是**射频时延 | 残留：指标 3 出真数仍需真机 |
-| W7.4 | 复核 `rigs/ic705.toml [menu]` 与 `commands/memory.py` 两张移植表 | 逐条比对 `set_mode_dialog.cpp` 与 `core/civ.cpp:702` 的地址/长度常量；差异列表进 `docs/engine/268-delta.md` | W7.1 |
+| W7.4 | 复核 `rigs/ic705.toml [menu]` 与 `commands/memory.py` 两张移植表 | 逐条比对 `set_mode_dialog.cpp` 与 `core/civ.cpp:702` 的地址/长度常量；差异列表进 `docs/engine/rigplane-api-notes.md` | W7.1 |
+| | **✅ 2026-12-15 完成**：工装 `tools/upstream/toml_probe.py`。菜单 13/14 对齐（`[menu]` 节名其实不存在，`01 70` 两版皆无字面 → 是本仓注释不准，非回归）；**内存写通道改版**：b20 `bytearray(26)` → 3.6.5 表驱动 `record_length=64`（`select+47 块+16 名`）、`copies=2`、`addressing="group_channel"`（group 不给直接拒写）→ 拆 **W7.4a** | 见 §17.3 下方 W7.4a |
+| **W7.4a** | `core/civ.cpp:writeMemoryChannelFrame` 按 3.6.5 布局重做（补 `group/dtcs/duplex_offset/duplex_tone/callsigns`，名字段 10→16，写两份，值域校验） | 单测：逐字段 offset/length 断言 + group 缺席即拒写 + 两份拷贝一致；**但验收门必须留"真机写一频道再读回比对"**——本机无可连 IC-705，不得因单测绿就记真机已通 | W7.4 |
 | W7.5 | 钉版策略：sidecar 启动时**打印并校验 rigplane 版本**，与文档基线不符即告警 | 起 3.6.5 → 界面/日志出现版本号且与 `docs/engine/rigplane-api-notes.md` 基线一致；改 `--rigplane-python` 指 b20 → 显式告警，不静默 | W7.2–W7.4 |
 
 ### 17.4 未验项（诚实口径）
