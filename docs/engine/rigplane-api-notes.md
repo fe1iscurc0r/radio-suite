@@ -206,6 +206,10 @@ b20：`web/protocol.py` `SCOPE_HEADER_SIZE = 16`，`encode_scope_frame()`
 
 ⇒ 本仓 spike 的两处修（`63c777f` 之后落地）：`onWsConnected` 不再发 `subscribe`；
 指标 3 改用 **response 的 id 关联**计时（`command_lifecycle` 若出现仍兼容计入）。
+第三条（W7.5）：`hello.version` 作为版本源，落 `apps/spike/sidecar_compat.{h,cpp}`
+做基线哨兵——**按数字逐段比**（`3.10 > 3.6`），解析不出版本也报警不静默。
+注意本仓目前**没有** rigplane 的启动/生命周期代码（spike 只连现成的 `:8490`），
+所以哨兵只覆盖 spike 通路；集成层另立 W7.5a。
 
 ⚠ **别把探针的 RTT 当时延数**：mock 对 `t` 恒回 `0`，sidecar 等 PTT 状态确认才放行回执，
 两次实测 1915.7ms / 2044.0ms —— 量级像固定确认窗口，不是射频时延。
