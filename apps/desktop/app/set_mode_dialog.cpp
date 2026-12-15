@@ -27,7 +27,9 @@ struct MenuPreset {
   const char* hint;  // 值域/格式提示（来自 IC-705 CI-V Reference Guide）
 };
 
-// 地址来源：rigplane rigs/ic705.toml [menu]（指南 A7560-8EX-1 页码见条目注释）
+// 地址来源：IC-705 CI-V Reference Guide（A7560-8EX-1）；条目散见 rigplane
+// rigs/ic705.toml 的注释与配置（该文件并无 [menu] 节，2026-12-15 按 b20/3.6.5
+// 双版实测核对：13/14 条有同地址证据，01 70 两侧皆无字面，见 rigplane-api-notes.md §6a）
 constexpr MenuPreset kPresets[] = {
     {"Quick SPLIT（00 45）", 0x00, 0x45, "0=OFF / 1=ON（p.6 control 0045）"},
     {"REF Adjust（00 89）", 0x00, 0x89, "0000-0255（p.7 control 0089）"},

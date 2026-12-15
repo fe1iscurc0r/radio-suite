@@ -699,7 +699,12 @@ std::vector<uint8_t> writeMemoryChannelFrame(const MemoryChannel& mem, uint8_t t
                                              uint8_t from) {
   std::vector<uint8_t> body{kCmdMenu, kSubMemoryContents};
   for (uint8_t b : bcdMsb(mem.channel, 2)) body.push_back(b);
-  // 26 字节内容块（rigplane commands/memory.py:build_memory_contents_set）
+  // 26 字节内容块：照 rigplane 3.0.0b20 commands/memory.py:build_memory_contents_set
+  // （其函数体就是 payload = bytearray(26)，逐字段一致）。
+  // ⚠ 上游 3.6.5 已按 IC-705 CI-V 指南 p.17（MOR-3644）改版为表驱动：
+  //   record_length=64 = select + 47 字节块 + 16 字节名，且 copies=2，
+  //   并要求 group（addressing="group_channel"，不给 group 直接拒写）。
+  //   本函数仍是 b20 形状 → 待 W7.4a 重做，详见 docs/engine/rigplane-api-notes.md §6b。
   body.push_back(static_cast<uint8_t>(mem.scan));
   for (uint8_t b : freqToBcd5(mem.freq_hz).value_or(std::array<uint8_t, 5>{}))
     body.push_back(b);
