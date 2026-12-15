@@ -47,6 +47,8 @@ EngineSpike::EngineSpike(const QString& sidecar_host, QWidget* parent)
   open(audio_, "/api/v1/audio");
   connect(&scope_, &QWebSocket::binaryMessageReceived, this,
           &EngineSpike::onScopeBinary);
+  connect(&scope_, &QWebSocket::textMessageReceived, this,
+          &EngineSpike::onScopeText);
   connect(&ws_, &QWebSocket::textMessageReceived, this, &EngineSpike::onWsText);
   connect(&audio_, &QWebSocket::binaryMessageReceived, this,
           &EngineSpike::onAudioBinary);
@@ -86,6 +88,24 @@ void EngineSpike::onScopeConnected() {
   last_scope_frame_.start();
   fps_count_ = 0;
   fps_window_ms_ = 0;
+  scope_granted_ = false;
+  // rigplane 3.6.5 起 /api/v1/scope 改成「先订阅、拿 granted、再收二进制帧」。
+  // 不发这一条就永远收不到帧（b20 时代连上即推）。字段集必须精确等于
+  // {type,sourceId,receiver,view,width,maxFps}，多一个少一个都被上游拒收。
+  scope_.sendTextMessage(QStringLiteral(
+      "{\"type\":\"subscribe\",\"sourceId\":\"radio\",\"receiver\":0,"
+      "\"view\":{\"follow\":true,\"spanHz\":300000},\"width\":1024,\"maxFps\":15}"));
+}
+
+void EngineSpike::onScopeText(const QString& msg) {
+  // granted = 握手成立；error = 把它显示出来，别静默吞（指标 1 测不到的根因往往就在这）
+  if (msg.contains(QStringLiteral("\"granted\""))) {
+    scope_granted_ = true;
+    status_->setText("scope 已 granted（v2）");
+  } else if (msg.contains(QStringLiteral("\"error\""))) {
+    scope_granted_ = false;
+    status_->setText("scope 订阅被拒：" + msg.left(160));
+  }
 }
 
 void EngineSpike::onScopeBinary(const QByteArray& msg) {
@@ -112,14 +132,15 @@ void EngineSpike::onScopeBinary(const QByteArray& msg) {
 
   metrics_->setText(
       QString("FPS %1 | gap %2ms | pixels %3 | seq %4 | PTT %5ms | "
-              "audio %6 pkts (drop %7)")
+              "audio %6 pkts (drop %7) | granted %8")
           .arg(last_fps_, 0, 'f', 1)
           .arg(last_frame_gap_ms_, 0, 'f', 0)
           .arg(f.pixels.size())
-          .arg(f.sequence)
+          .arg(f.seq)
           .arg(last_ptt_ms_, 0, 'f', 0)
           .arg(audio_frames_)
-          .arg(audio_dropped_));
+          .arg(audio_dropped_)
+          .arg(scope_granted_ ? 1 : 0));
 }
 
 void EngineSpike::onWsConnected() {

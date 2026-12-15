@@ -31,6 +31,7 @@ class EngineSpike : public QWidget {
  private slots:
   void onScopeConnected();
   void onScopeBinary(const QByteArray& msg);
+  void onScopeText(const QString& msg);  // v2 的 granted / error
   void onWsConnected();
   void onWsText(const QString& msg);
   void onAudioBinary(const QByteArray& msg);
@@ -64,6 +65,7 @@ class EngineSpike : public QWidget {
   uint16_t last_audio_seq_ = 0;
   uint32_t audio_dropped_ = 0;
   bool reconnect_armed_ = false;
+  bool scope_granted_ = false;  // 收到过 granted 才算订阅成立（v2 握手）
 };
 
 }  // namespace radio::spike
