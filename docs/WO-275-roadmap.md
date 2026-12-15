@@ -585,7 +585,9 @@ ctest --test-dir build -R "sgp4|satellite|tle check" --output-on-failure   # 10 
 | | 终验门仍留真机：**写→读回比对→清空→确认 `FF`**。fixture 怎么入仓（vendor / 只抄 hex 进注释 / 自己重抓）是许可边界问题，见规格 §7，**待裁定** | 本机无可连 IC-705 | — |
 | W7.5 | 钉版策略：sidecar 启动时**打印并校验 rigplane 版本**，与文档基线不符即告警 | 起 3.6.5 → 界面/日志出现版本号且与 `docs/engine/rigplane-api-notes.md` 基线一致；改 `--rigplane-python` 指 b20 → 显式告警，不静默 | W7.2–W7.4 |
 | | **✅ 2026-12-15 完成（哨兵部分）**：版本源用 `/api/v1/ws` 的 `hello`（`proto/version/capabilities`，实测有）。落 `apps/spike/sidecar_compat.{h,cpp}` 纯函数 + `tests/test_sidecar_compat.cpp` 3 用例 / 17 断言（含 **3.10 必须 > 3.6** 的数字比较回归——按字符串比就会误判）。基线常量 `3.6.5`，不达即改状态栏文案不静默 | 见 W7.5a |
-| **W7.5a** | **本仓没有 rigplane 的启动与生命周期管理**：`apps/spike` 只连已在 `:8490` 跑着的外部 sidecar，`transport_pybridge` 起的是 rsba1-core Python 桥。所以哨兵目前只覆盖 spike 这一条路，主程序无处可校验 | 需 QProcess 拉起 + 端口/健康探测 + 版本握手 + 退出回收；属集成层，**另开工单**，不在 L7 范围 | 另单 |
+| | **✅ 第 1 刀已落（未接线）**：`apps/desktop/core/memory_record.{h,cpp}` + `tests/test_memory_record.cpp`（8 用例 46 断言）。金标准 = 产出帧与真机被 ACK 的 122 字节捕获帧**逐字节相等**，实测通过；`ctest` **325/325 全绿**。剩下的是接线（改 `civ.cpp` 调用方 + mock + 对话框），属行为变更 | 接线待批；终验仍留真机写读回 | — |
+| **W7.5a** | 
+ **本仓没有 rigplane 的启动与生命周期管理**：`apps/spike` 只连已在 `:8490` 跑着的外部 sidecar，`transport_pybridge` 起的是 rsba1-core Python 桥。所以哨兵目前只覆盖 spike 这一条路，主程序无处可校验 | 需 QProcess 拉起 + 端口/健康探测 + 版本握手 + 退出回收；属集成层，**另开工单**，不在 L7 范围 | 另单 |
 
 ### 17.4 未验项（诚实口径）
 

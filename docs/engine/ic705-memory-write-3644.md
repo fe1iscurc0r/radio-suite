@@ -60,6 +60,12 @@
 
 ## 4. 实现清单（本仓）
 
+> **2026-12-15 进度**：第 1、2 条已落地为**未接线的独立模块**
+> `apps/desktop/core/memory_record.{h,cpp}`（进 `RADIO_CORE_SRC`），
+> 由 `tests/test_memory_record.cpp` 8 个用例钉住——其中金标准用例断言
+> **我们产出的 122 字节帧与真机被 ACK 的捕获帧逐字节相等**，实测通过
+> （`ctest` 325/325 全绿）。第 3–5 条是**接线**，属行为变更，待批。
+
 1. `core/civ.h:struct MemoryChannel` 补：`group`（用 `-1`/`std::optional` 表达"未给"）、
    `dtcs_code`、`dtcs_polarity`、`duplex_tone`、`duplex_offset_hz`、`callsigns`（24B，默认全 `0x20`）；
    名字段容量 10 → 16。
@@ -98,3 +104,33 @@
 | C 等自己拿到 IC-705 再抓一遍 | 最干净，但 W7.4a 一直悬着 | 不必，B 已够用 |
 
 本文档自身只**引用**出处并记录我们自己算出的偏移表，不含上游文件副本。
+
+## 8. 已落地：`memory_record` 模块（未接线）
+
+`apps/desktop/core/memory_record.{h,cpp}` 提供三个纯函数：
+
+| 函数 | 作用 |
+|---|---|
+| `validateMemoryWrite(f)` | 通过返回空串，否则返回原因。**在发出任何字节之前**把电台会 NAK 的取值挡掉 |
+| `buildMemoryWriteRecord(f)` | 111 字节 record（`select + 块47×2 + 名16`）；校验不过返回空 |
+| `buildMemoryWriteFrame(f, to, from)` | 完整 CI-V 帧 `FE FE to from 1A 00 <addr4> <record111> FD`；校验不过返回空 |
+
+已钉住的行为（`tests/test_memory_record.cpp`，8 用例 46 断言）：
+
+- **金标准**：`dtcs_023_accepted` 输入 → 产出与该帧**逐字节相等**（含头尾，122 字节）。
+- 形状：`select` 恒 `00`；两份块**逐字节相同**；name 落在 record[95..110] 且空格补齐。
+- 偏移表逐字段：freq `0000614601` / mode `05` / filter `01` / data `01` / duplex_tone `11`
+  / dsq `00` / tone `001230` / tsql `000885` / dtcs `000023` / dv `00` / offset `000000`
+  / callsigns 24×`20`。
+- 默认值：tone/tsql 未给 → `000885`（88.5 Hz）；dtcs 未给 → `000023`。
+- 端序：duplex offset 600 kHz → `006000`；`freqToBcd5(146970000)` → `0000974601`。
+- **本地拒绝**（不发帧）：缺 group、DTCS 码 0、TSQL 0、filter∉1-3、duplex>2、
+  offset 非 100 倍数、name 非 ASCII、频率越 `max_hz`、DTCS 极性 `0xFD`。
+
+### 施工中学到、也差点坑了自己的三件事
+
+1. **模块内 include 走 `core/xxx.h`**，不是仓根路径（`civ.cpp` 就是 `"core/civ.h"`）。
+2. `radio_tests` 的 include 目录同时有仓根与 `apps/desktop`，所以**测试里**要写
+   `"apps/desktop/core/…"`；两处口径不同，混用就报"不是成员/找不到文件"。
+3. 金标准 hex 常量**必须程序化取自 fixture**。我第一版手抄，少抄了 5 字节，
+   于是一个正确的实现被判 FAIL，排查方向整个被带偏——**测试自身要先被验真**。
