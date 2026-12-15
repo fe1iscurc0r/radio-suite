@@ -116,3 +116,100 @@ TX 语义（audio.md:279,342）：引擎侧 TX 线格式 = **PCM_1CH_16BIT**（1
   （stable 通道为 2.x；3.0 功能面以 --pre 为准）
 - radio-suite（AGPL-3.0）以 **sidecar 子进程**方式调用（路线 A），不 vendor、
   不复制其 Python 代码；MIT 版权行与 LICENSE 链接保留于本文件与 NOTICE。
+
+## 3.6.5 契约增量（2026-12-15 按装机源码实测，b20 → 3.6.5）
+
+> 依据 = 两份装机树对拉（`rigplane 3.0.0b20` 全局 SDK vs `rigplane 3.6.5` 仓外 venv），
+> `git diff --no-index` 命中 **709 个文件变更**。以下只记我们消费的接口面。
+> 本节**取代**上文按 b20 写的 §2.1 频谱帧布局；§2 其余小节仍待逐项复核。
+
+### 1. 通道与路径：我们用的三条都还在
+
+| 路径 | b20 | 3.6.5 | 位置 |
+|---|---|---|---|
+| `/api/v1/ws` | 有 | **有** | `web/api_contract.py:429` |
+| `/api/v1/scope` | 有 | **有**（但帧格式换代，见下） | `:435` |
+| `/api/v1/audio` | 有 | **有** | `:441` |
+| `X-RigPlane-Controller` / `sec-websocket-protocol` 头 | 有 | **同名仍在** | `web/server.py:4237`、`web/web_routing.py:1088,1105` |
+
+新增（我们暂未消费，记档备查）：`/api/v1/scope/summary`（`api_contract.py:10`
+`SCOPE_SUMMARY_PATH`）、`/api/v1/audio/candidates`、`/api/v1/transport/webrtc/`（前缀）、
+`/api/v1/civ/transaction`、`/api/v1/band-plan/layers`。
+另有 `web/websocket.py` **整文件删除**（-390 行），`web/server.py` +1828/-1113。
+
+### 2. scope 帧：**v1 16B 头已消失，改 v2 56B 头 + 每帧自带身份**
+
+b20：`web/protocol.py` `SCOPE_HEADER_SIZE = 16`，`encode_scope_frame()`
+= 3 + 4(`start_freq_hz`) + 4(`end_freq_hz`) + 2(seq) + 1 + 2(`pixel_count`)。
+我们 `apps/spike/scope_wire.cpp` 的偏移（`d[5..8]`/`d[9..12]`/`d[11..12]` seq、
+16B 起像素）正是照此写的——**对 3.6.5 失效**。
+
+3.6.5：`SCOPE_HEADER_SIZE` 与 `encode_scope_frame` **均不存在**，只有
+`web/protocol.py:138-214` 的 `MSG_TYPE_SCOPE_V2 = 0x02` +
+`SCOPE_V2_HEADER = struct.Struct("<BBBBHHIIqdddd")`（实测 `.size == 56`）。
+
+| 偏移 | 宽 | 字段 | 取值口径（源码 `encode_scope_frame_v2`/`decode_scope_frame_v2`） |
+|---|---|---|---|
+| 0 | 1 | msg_type | 恒 `0x02` |
+| 1 | 1 | source_kind | 索引进 `("radio","audio_fft","iq_fft")`，越界即 `ValueError` |
+| 2 | 1 | flags | bit0 = `out_of_range`；bit1 = 带 pixels；`flags & ~3` 非零即非法 |
+| 3 | 1 | id_len | 随后 `id_len` 字节 ASCII `source_id`（**每帧自带，无外部源注册表**） |
+| 4 | 2 | receiver | LE u16，`65535` 表示 `None` |
+| 6 | 2 | width | LE u16，= pixels 字节数 |
+| 8 | 4 | epoch | LE u32 |
+| 12 | 4 | seq | LE u32（b20 是 u16，**加宽**） |
+| 16 | 8 | sent_at_ms | LE i64，`-1` 表示 `None` |
+| 24 | 8 | view_start_hz | **double**（b20 是 u32 Hz，改浮点） |
+| 32 | 8 | view_end_hz | double |
+| 40 | 8 | coverage_start_hz | double，新增 |
+| 48 | 8 | coverage_end_hz | double，新增 |
+| 56 | id_len | source_id | ASCII |
+| 56+id_len | width | pixels | 仅当 `flags & 2` |
+
+整帧长度可自校验：`len == 56 + id_len + (width if flags&2 else 0)`，
+解码器不等即报 `invalid v2 message length`。
+
+迁移要点：`scope_wire.h` 要加 `source_id` / `epoch` / `sent_at_ms` / `coverage_*`，
+`seq` 升 u32，频率改 double，像素**可选**；`sequence` 不再是 16 位回绕，
+丢帧判定逻辑（我们按 u16 回绕写的）要一并改。
+
+### 3. scope 通道多了**订阅握手**（b20 没有）
+
+`web/handlers/scope.py` 收文本帧控制，二进制帧由 hub 推送：
+
+- `subscribe`：`{type, sourceId, receiver, view, width, maxFps[, requestSeq]}`，
+  `view` 为 `{startHz,endHz}` 或 `{follow,spanHz}`（字段集**必须精确匹配**，
+  多字段即 `ValueError`，见 `protocol.py:233` `_SUBSCRIPTION_FIELDS`）。
+- `granted`：`{type, sourceId, receiver, view, coverage|null, width, fps[, requestSeq, requestState]}`
+  （`_GRANTED_FIELDS` 同样精确匹配；`requestState` 取 `pending`/`settled`，MOR-4532）。
+- `unsubscribe`：`{"type":"unsubscribe"}` 退全部，或带 `sourceId`+`receiver` 退单个。
+- `ping` → `{"type":"pong"}`；任何失败回 `{type:"error", message[, sourceId, receiver]}`。
+
+**实测坑（本次踩到）**：rigctld 后端下 `subscribe` 后 **既无 granted 也无 error**，
+连接静默挂着——因为该后端根本没有 scope 源可注册。我们做超时兜底时不能只等 error 帧。
+
+### 4. 后端能力边界（决定 WO-274 哪些指标可测）
+
+| 能力 | rigctld 后端 | 原生 Icom（LAN/serial） |
+|---|---|---|
+| 状态/命令 | 有 | 有 |
+| 频谱 scope | **无**（`ScopeCapable` 仅 `backends/_icom_serial_base.py:1799` 实现） | 有 |
+| 音频流 | **无**（启动日志：`Audio bridge auto-start failed (non-loopback): active radio does not support audio streaming`） | 有 |
+
+结论：WO-274 的指标 1（频谱 fps/单帧）与指标 2（音频 RX/TX）**不是被 #4352 卡的**，
+升到 3.6.5 也仍不可达，需要 LAN 后端 + 真机。指标 3（PTT 往返）与 4（断线重连）
+在 rigctld 后端下现在可测。
+
+### 5. 本节的未核项（原因写清）
+
+- `/api/v1/ws` 的 cmd envelope 字段（`set_freq`/`ptt`/`subscribe`）在 3.6.5 是否改名
+  或加必填项 —— **未核**，本次只确认路径在位。
+- `/api/v1/audio` 的 8B 帧头（codec/sequence/sample_rate Hz÷100）—— **未核**，
+  且 rigctld 后端无音频源，需真机或 LAN 才能实测。
+- `rigs/ic705.toml` 的 `[menu]` 地址表（`set_mode_dialog.cpp` 的出处）—— **未核**，
+  `rigs/` 目录本次变更 14 个文件。
+- `commands/memory.py:build_memory_contents_set`（`core/civ.cpp:702` 的出处）—— **未核**，
+  `commands/` 变更 34 个文件。
+- 我们 `apps/desktop/bus/rigctld_server.cpp` 对 3.6.5 新增两字段
+  （`repeater_offset_hz`、`dcd`）是否需要回话 —— 倾向"不需要"（rigctld 后端不读），
+  **未实跑验证**。
