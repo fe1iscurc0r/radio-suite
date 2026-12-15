@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // spike 客户端实现——wire 格式出处见 rigplane-api-notes.md §2（源码级核对）
 #include "apps/spike/engine_spike.h"
+#include "apps/spike/sidecar_compat.h"
 
 #include <QDateTime>
 #include <QJsonArray>
@@ -163,10 +164,15 @@ void EngineSpike::onWsText(const QString& msg) {
     sidecar_proto_ = root.value("proto").toInt();
     sidecar_version_ = root.value("version").toString();
     capabilities_ = root.value("capabilities").toArray().size();
-    status_->setText(QStringLiteral("sidecar %1 (proto %2, %3 项能力)")
-                         .arg(sidecar_version_.isEmpty() ? QStringLiteral("?") : sidecar_version_)
-                         .arg(sidecar_proto_)
-                         .arg(capabilities_));
+    const QString warn = sidecarVersionWarning(sidecar_version_);
+    if (!warn.isEmpty()) {
+      status_->setText(warn);  // 版本不达基线：指标 1/2/3 的数都不能当真
+    } else {
+      status_->setText(QStringLiteral("sidecar %1 (proto %2, %3 项能力)")
+                           .arg(sidecar_version_)
+                           .arg(sidecar_proto_)
+                           .arg(capabilities_));
+    }
     return;
   }
   if (type == QLatin1String("pong")) return;
