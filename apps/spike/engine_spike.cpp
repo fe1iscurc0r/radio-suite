@@ -3,6 +3,9 @@
 #include "apps/spike/engine_spike.h"
 
 #include <QDateTime>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QPushButton>
 #include <QTimer>
@@ -144,20 +147,42 @@ void EngineSpike::onScopeBinary(const QByteArray& msg) {
 }
 
 void EngineSpike::onWsConnected() {
-  // 订阅状态流（cmd envelope；rigplane 首条 /ws 为 primary）
-  ws_.sendTextMessage(QString::fromUtf8(
-      makeCommandEnvelope("sub1", "subscribe", QByteArrayLiteral("{}"))));
+  // rigplane 3.6.5 起 /api/v1/ws 连上即自动推 state_update，**没有** "subscribe" 命令：
+  // 发它会回 {"type":"response","ok":false,"error":"unknown_command"}（实测）。
+  // 首条服务端消息是 hello（带 proto / version / capabilities），在 onWsText 里取。
 }
 
 void EngineSpike::onWsText(const QString& msg) {
-  // 指标 3：PTT lifecycle 到达时间
-  if (ptt_sent_ms_ > 0 && msg.contains("command_lifecycle") &&
-      msg.contains("ptt")) {
-    last_ptt_ms_ = static_cast<double>(QDateTime::currentMSecsSinceEpoch() -
-                                       ptt_sent_ms_);
-    ptt_sent_ms_ = 0;
+  const QJsonDocument doc = QJsonDocument::fromJson(msg.toUtf8());
+  if (!doc.isObject()) return;
+  const QJsonObject root = doc.object();
+  const QString type = root.value("type").toString();
+
+  if (type == QLatin1String("hello")) {
+    // 版本哨兵（W7.5 的前置）：sidecar 报的版本与本仓文档基线不符就要看见
+    sidecar_proto_ = root.value("proto").toInt();
+    sidecar_version_ = root.value("version").toString();
+    capabilities_ = root.value("capabilities").toArray().size();
+    status_->setText(QStringLiteral("sidecar %1 (proto %2, %3 项能力)")
+                         .arg(sidecar_version_.isEmpty() ? QStringLiteral("?") : sidecar_version_)
+                         .arg(sidecar_proto_)
+                         .arg(capabilities_));
+    return;
   }
-  if (msg.contains("\"type\":\"pong\"")) return;
+  if (type == QLatin1String("pong")) return;
+
+  // 指标 3：PTT 往返。3.6.5 的 command_lifecycle 只推给「已 acknowledged 的发起 session」
+  // （web/server.py:3355-3377），rigctld 后端实测整场不产出——所以用 response 的
+  // id 关联计时；lifecycle 若真出现（LAN/原生后端）也照样计入。
+  const bool is_ptt_reply =
+      (type == QLatin1String("response") &&
+       root.value("id").toString() == pending_cmd_id_) ||
+      (type == QLatin1String("command_lifecycle") && msg.contains(QLatin1String("ptt")));
+  if (is_ptt_reply && ptt_sent_ms_ > 0) {
+    last_ptt_ms_ = static_cast<double>(QDateTime::currentMSecsSinceEpoch() - ptt_sent_ms_);
+    ptt_sent_ms_ = 0;
+    pending_cmd_id_.clear();
+  }
 }
 
 void EngineSpike::onAudioBinary(const QByteArray& msg) {
@@ -182,6 +207,7 @@ void EngineSpike::onTuneClicked() {
 void EngineSpike::onPttClicked() {
   if (!ws_.isValid()) return;
   ptt_sent_ms_ = QDateTime::currentMSecsSinceEpoch();
+  pending_cmd_id_ = QStringLiteral("p1");
   ws_.sendTextMessage(QString::fromUtf8(
       makeCommandEnvelope("p1", "ptt", QByteArrayLiteral("{\"state\":true}"))));
   // 5 秒后自动回 RX（对齐本仓 SafetyGate 语义）
