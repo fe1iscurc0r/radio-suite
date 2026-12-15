@@ -188,6 +188,29 @@ b20：`web/protocol.py` `SCOPE_HEADER_SIZE = 16`，`encode_scope_frame()`
 **实测坑（本次踩到）**：rigctld 后端下 `subscribe` 后 **既无 granted 也无 error**，
 连接静默挂着——因为该后端根本没有 scope 源可注册。我们做超时兜底时不能只等 error 帧。
 
+### 3b. `/api/v1/ws` 命令通路（3.6.5 实测，非源码推断）
+
+用 `tools/upstream/ws_probe.py` 对活 sidecar 跑出来的事实：
+
+| 项 | 3.6.5 实测 |
+|---|---|
+| 连上第一条 | `{"type":"hello","proto":1,"version":"3.6.5","radio":"IC-705","connected":true,"radio_ready":true,"capabilities":[…]}` |
+| 状态流 | **连上即推**，无需订阅：`{"type":"state_update","data":{"type":"full"/"delta","revision",…,"transportSeq",…}}` |
+| `subscribe` 命令 | **已不存在**：发 `{"type":"cmd","name":"subscribe","params":{}}` 回 `{"type":"response","ok":false,"error":"unknown_command","message":"unknown command: 'subscribe'"}` |
+| 命令回执 | `{"type":"response","id":"<我们给的 id>","ok":true,"result":{…}}`；失败时带 `error` / `message` / `code` |
+| `set_freq` | `params={"freq":14100000,"receiver":0}` → `ok:true, result:{"freq":…,"receiver":0}` ✔ 与本仓发的形状一致 |
+| `set_mode` | `params={"mode":"USB","passband":2400,"receiver":0}` → `ok:true` ✔ |
+| `ptt` | `params={"state":true}` → `ok:true, result:{"state":true}` ✔；写成 `{"on":true}` 会被拒：`PTT state must be a boolean` |
+| 其它推送 | `{"type":"event","name":"managed_transmit_changed","data":{"schemaVersion":1,"sampledAt":…}}` |
+| `command_lifecycle` | **默认收不到**。`web/server.py:3355-3377`：只推给「已产生 acknowledged 生命周期事件的发起 session」。rigctld 后端整场 0 条（实测两次） |
+
+⇒ 本仓 spike 的两处修（`63c777f` 之后落地）：`onWsConnected` 不再发 `subscribe`；
+指标 3 改用 **response 的 id 关联**计时（`command_lifecycle` 若出现仍兼容计入）。
+
+⚠ **别把探针的 RTT 当时延数**：mock 对 `t` 恒回 `0`，sidecar 等 PTT 状态确认才放行回执，
+两次实测 1915.7ms / 2044.0ms —— 量级像固定确认窗口，不是射频时延。
+指标 3 出真数必须真机（或能回报 ptt 状态的电台）。
+
 ### 4. 后端能力边界（决定 WO-274 哪些指标可测）
 
 | 能力 | rigctld 后端 | 原生 Icom（LAN/serial） |
@@ -206,8 +229,9 @@ b20：`web/protocol.py` `SCOPE_HEADER_SIZE = 16`，`encode_scope_frame()`
 > `tests/test_engine_spike.cpp`，fixture 由上游 `encode_scope_frame_v2` 生成，
 > 见 `tools/upstream/README.md`）。以下仍未核，逐条给原因。
 
-- `/api/v1/ws` 的 cmd envelope 字段（`set_freq`/`ptt`/`subscribe`）在 3.6.5 是否改名
-  或加必填项 —— **未核**，本次只确认路径在位（W7.3）。
+- ~~`/api/v1/ws` 的 cmd envelope 字段~~ —— **已核**（见 §3b，`tools/upstream/ws_probe.py` 实测）：
+  本仓发的 `set_freq` / `set_mode` / `ptt` 三条形状在 3.6.5 全部 `ok:true`；
+  唯 `subscribe` 命令已消失，spike 已改。
 - `/api/v1/audio` 的 8B 帧头（codec/sequence/sample_rate Hz÷100）—— **未核**，
   且 rigctld 后端无音频源，需真机或 LAN 才能实测。
 - `rigs/ic705.toml` 的 `[menu]` 地址表（`set_mode_dialog.cpp` 的出处）—— **未核**，

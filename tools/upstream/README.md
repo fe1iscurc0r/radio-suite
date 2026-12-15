@@ -40,6 +40,30 @@ mock 应答集（10 条去重命令即覆盖 rigctld 后端真正会发的读）
 `rigplane-core#4352` 已由 3.6.5 修复。源码依据与上游回复留档见
 `docs/upstream-rigplane-issue.md` 末尾「2026-12-15 上游回复与复测」一节。
 
+## ws_probe.py — `/api/v1/ws` 契约探针（W7.3）
+
+复用本目录 `gate_probe.py` 的 rigctld mock，起 3.6.5 sidecar 后按本仓 spike 的
+实际发法走一遍命令通路，输出 hello 字段、PTT 回执与消息类型计数。
+
+```bash
+python tools/upstream/ws_probe.py \
+    --rigplane-python D:/tmp/rp365/.venv/Scripts/python.exe \
+    --control-port 14566 --web-port 18526 --log ws-probe.log
+```
+
+实测判据（2026-12-15，两次）：
+
+- `hello` = `proto=1, version=3.6.5, radio=IC-705, radio_ready=True, capabilities=10`
+  （`af_level / attenuator / nb / nr / preamp / rf_gain / tx / vfo / vfo_equalize / vfo_swap`）
+  → **版本哨兵与能力派生都有现成数据源，不必自己数端口**。
+- `set_freq` / `set_mode` / `ptt({"state":bool})` 全部 `ok:true`，与本仓发的形状一致。
+- `subscribe` 命令已消失（`unknown_command`）；`state_update` 连上即推。
+- `command_lifecycle` 整场 0 条（只推给已 acknowledged 的发起 session，见
+  `docs/engine/rigplane-api-notes.md` §3b）。
+
+⚠ 探针打印的 PTT RTT（1915.7 / 2044.0 ms）**不是射频时延**：mock 对 `t` 恒回 `0`，
+sidecar 要等状态确认才放行回执，所以那是个确认窗口。**指标 3 出真数必须真机。**
+
 ## make_scope_v2_fixtures.py — v2 帧 fixture 生成器
 
 `tests/scope_v2_fixture.g.h` 的字节**不是手写的**，是用上游自己的编码器产的：
