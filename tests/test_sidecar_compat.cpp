@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+﻿// SPDX-License-Identifier: AGPL-3.0-or-later
 // W7.5 版本哨兵：纯函数，逐条钉语义（尤其"按数字比、不按字符串比"）
 #include <catch2/catch_test_macros.hpp>
 
@@ -11,7 +11,7 @@ namespace {
 QString v(const char* s) { return QString::fromUtf8(s); }
 }  // namespace
 
-TEST_CASE("sidecar 版本哨兵：达基线才说兼容", "[compat][sidecar]") {
+TEST_CASE("sidecar version sentinel: accepts baseline and above", "[compat][sidecar]") {
   using namespace radio::spike;
   CHECK(sidecarVersionSupported(v("3.6.5")));
   CHECK(sidecarVersionSupported(v("3.6.6")));
@@ -22,7 +22,7 @@ TEST_CASE("sidecar 版本哨兵：达基线才说兼容", "[compat][sidecar]") {
   CHECK(sidecarVersionSupported(v("3.10")));
 }
 
-TEST_CASE("sidecar 版本哨兵：低于基线或有后缀要能认出来", "[compat][sidecar]") {
+TEST_CASE("sidecar version sentinel: rejects below-baseline and parses suffixes", "[compat][sidecar]") {
   using namespace radio::spike;
   CHECK_FALSE(sidecarVersionSupported(v("3.6.4")));  // 已核对基线之前
   CHECK_FALSE(sidecarVersionSupported(v("3.5.9")));
@@ -34,7 +34,7 @@ TEST_CASE("sidecar 版本哨兵：低于基线或有后缀要能认出来", "[co
   CHECK_FALSE(sidecarVersionSupported(v("3.6.4rc1")));
 }
 
-TEST_CASE("sidecar 版本哨兵：告警文案与判定一致", "[compat][sidecar]") {
+TEST_CASE("sidecar version sentinel: warning text agrees with verdict", "[compat][sidecar]") {
   using namespace radio::spike;
   CHECK(sidecarVersionWarning(v("3.6.5")).isEmpty());
   CHECK_FALSE(sidecarVersionWarning(v("3.0.0b20")).isEmpty());

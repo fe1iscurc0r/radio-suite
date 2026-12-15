@@ -439,6 +439,7 @@ D13       L5 平台债 / 机动缓冲
 | L3 | 三家吃同一缓冲 + 性能数字 + 回放幂等 + 采样率变异对照 | 未开 |
 | L4 | 三条实验各有**结论**（含否定结论）并落 HANDOVER §7 | 未开 |
 | L5 | Linux ASan 报告 + 两平台各绿 + 回退能抓 | 未开 |
+| L7 | 见 §17.3 W7.1–W7.5 + §17.6；其中指标 1/2 与"真机 v2 帧"两条**明确不可本机验收** | **2026-12-15 主体完成**（W7.1–W7.5 全绿，剩 W7.4a / W7.5a 另单） |
 
 通用三条，任何 lane 缺一条就不算完成：
 
@@ -598,3 +599,21 @@ ctest --test-dir build -R "sgp4|satellite|tle check" --output-on-failure   # 10 
 
 本 lane 全部分步独立提交，`tools/upstream/` 与文档段为纯追加，可逐笔 revert；
 W7.2 若判定不可行，回滚到本 lane 首个提交即恢复 b20 基线文档，不影响 L1–L6。
+
+### 17.6 本 lane 踩到的坑（照抄，别重踩）
+
+1. **`TEST_CASE` 名不能用中文**。ctest 把用例名当**命令行参数**回传给 exe，中文在
+   Windows ANSI 码页（本机 GBK）下变样，Catch2 报 `No test cases matched` → 判 Failed，
+   而**直接跑 exe 全绿**。本 lane 首版三个中文用例名，`ctest` 红了 2 条、`radio_tests.exe`
+   却 194/194 全过——排查了整整一轮。全仓现存 300+ 用例名都是 ASCII，这不是巧合。
+   判据要跑 **`ctest`，不能只跑 exe**。
+2. **`catch_discover_tests` 需要 Qt DLL 在 PATH 上**。构建前不 `PATH=D:\Qt\6.8.3\msvc2022_64\bin`
+   就会报 `Error running test executable`，看起来像代码问题，其实是 exe 起不来。
+3. **纯函数只加进 `tests/CMakeLists.txt` 不够**：`apps/spike/CMakeLists.txt` 里没编
+   `sidecar_compat.cpp`，`radio_tests` 全绿的同时 `engine-spike` **链接失败**。
+   新增源文件必须同时挂到测试目标与生产目标，且**要把生产目标也编一遍**。
+4. **上游 LAN sim 不喂 scope 波形**：`--radio ic7610` 能让电台连上（`active=MAIN`），
+   但对 scope 订阅回 `CI-V command 0x27 refused (NAK)`；`tests/fixtures/ic7610` 若不一起
+   检出，启动行的 `fidelity` 会从 `A` 悄悄掉到 `C`。想拿真 v2 帧只能上真机。
+5. **mock 的 PTT 回执 RTT ≈2s 不是时延**：mock 对 `t` 恒回 `0`，sidecar 等状态确认才放行
+   `response`。量级像固定确认窗口——**指标 3 出数必须真机**。
