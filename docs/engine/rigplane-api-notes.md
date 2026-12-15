@@ -202,14 +202,26 @@ b20：`web/protocol.py` `SCOPE_HEADER_SIZE = 16`，`encode_scope_frame()`
 
 ### 5. 本节的未核项（原因写清）
 
+> 2026-12-15 进度：§2 的 v2 迁移已落本仓（W7.2，`apps/spike/scope_wire.*` +
+> `tests/test_engine_spike.cpp`，fixture 由上游 `encode_scope_frame_v2` 生成，
+> 见 `tools/upstream/README.md`）。以下仍未核，逐条给原因。
+
 - `/api/v1/ws` 的 cmd envelope 字段（`set_freq`/`ptt`/`subscribe`）在 3.6.5 是否改名
-  或加必填项 —— **未核**，本次只确认路径在位。
+  或加必填项 —— **未核**，本次只确认路径在位（W7.3）。
 - `/api/v1/audio` 的 8B 帧头（codec/sequence/sample_rate Hz÷100）—— **未核**，
   且 rigctld 后端无音频源，需真机或 LAN 才能实测。
 - `rigs/ic705.toml` 的 `[menu]` 地址表（`set_mode_dialog.cpp` 的出处）—— **未核**，
-  `rigs/` 目录本次变更 14 个文件。
+  `rigs/` 目录本次变更 14 个文件（W7.4）。
 - `commands/memory.py:build_memory_contents_set`（`core/civ.cpp:702` 的出处）—— **未核**，
-  `commands/` 变更 34 个文件。
+  `commands/` 变更 34 个文件（W7.4）。
 - 我们 `apps/desktop/bus/rigctld_server.cpp` 对 3.6.5 新增两字段
   （`repeater_offset_hz`、`dcd`）是否需要回话 —— 倾向"不需要"（rigctld 后端不读），
   **未实跑验证**。
+- **真 v2 报文样本仍缺**：上游 IC-7610 LAN sim 能连上电台，但对 scope 波形直接 NAK
+  （`CI-V command 0x27 refused (NAK)`），拿不到带像素的真帧。当前正确性依据是
+  "上游编码器产出的字节" + "上游解码器 round-trip 自洽"，**真机复核仍挂欠账**；
+  三条订阅口径（`radio` 要 receiver、`audio_fft` 要已观测频率/模式、`iq_fft` 键缺失）
+  的实测细节见 `tools/upstream/README.md`。
+- 新增一条正向发现：3.6.5 在**关键路径读不到**时不再无限挂起，而是
+  `reason=critical_path_unanswered` + 退出码 1 响亮失败（LAN 后端对不上电台时实测得到），
+  即我们 issue 里的形态 (c) 安全网也已落地。

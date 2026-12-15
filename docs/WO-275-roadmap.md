@@ -575,6 +575,7 @@ ctest --test-dir build -R "sgp4|satellite|tle check" --output-on-failure   # 10 
 |---|---|---|---|
 | W7.1 | 把 `tools/upstream/gate_probe.py` 双版对照固化成 CI 可跑脚本 | `gate_probe.py --rigplane-python <3.6.5>` 退出码 0 且打印 `after<20s`；`<b20>` 退出码 2 且 stuck 恰 3 条 | 无 |
 | W7.2 | `apps/spike/scope_wire.{h,cpp}` 迁到 **v2 56B 头** | 新增单测按字段表逐 offset 断言：`msg_type==0x02`、`source_kind` 三值、flags bit0/bit1、`receiver 65535→None`、`seq` 为 **u32**、频率为 **double**、`coverage_*` 存在、pixels 可选、整帧长度自校验不等即报错 | W7.1 |
+| | **✅ 2026-12-15 完成（`63c777f`）**：fixture 由上游 `encode_scope_frame_v2` 生成（非手写）；`engine-spike` 补 v2 订阅握手（不发 subscribe 在 3.6.5 下永远收不到帧）。判据实跑：`radio_tests` **[engine] 47 断言 / 3 用例全绿**，全量 **191 用例 / 29724 断言全绿**，`engine-spike.exe` 编译通过 | 残留：真机 v2 报文样本未取到（上游 LAN sim 对 scope 波形 NAK `0x27`），见 `tools/upstream/README.md` |
 | W7.3 | 复核 `/api/v1/ws` cmd envelope（`set_freq`/`ptt`/`subscribe`）与订阅握手 | 用 3.6.5 sidecar + 自有 mock 发一条 `set_freq`，断言 `command_lifecycle` 字段名与 b20 落图一致；不一致则改本仓 `scope_wire` envelope 构造并记差异 | W7.1 |
 | W7.4 | 复核 `rigs/ic705.toml [menu]` 与 `commands/memory.py` 两张移植表 | 逐条比对 `set_mode_dialog.cpp` 与 `core/civ.cpp:702` 的地址/长度常量；差异列表进 `docs/engine/268-delta.md` | W7.1 |
 | W7.5 | 钉版策略：sidecar 启动时**打印并校验 rigplane 版本**，与文档基线不符即告警 | 起 3.6.5 → 界面/日志出现版本号且与 `docs/engine/rigplane-api-notes.md` 基线一致；改 `--rigplane-python` 指 b20 → 显式告警，不静默 | W7.2–W7.4 |

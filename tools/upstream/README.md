@@ -40,6 +40,45 @@ mock 应答集（10 条去重命令即覆盖 rigctld 后端真正会发的读）
 `rigplane-core#4352` 已由 3.6.5 修复。源码依据与上游回复留档见
 `docs/upstream-rigplane-issue.md` 末尾「2026-12-15 上游回复与复测」一节。
 
+## make_scope_v2_fixtures.py — v2 帧 fixture 生成器
+
+`tests/scope_v2_fixture.g.h` 的字节**不是手写的**，是用上游自己的编码器产的：
+
+```bash
+# 需要装有 rigplane 3.6.5 的解释器
+<venv-py> tools/upstream/make_scope_v2_fixtures.py tests/scope_v2_fixture.g.h
+```
+
+依据链：`web/server.py:1950` 用 `ScopeHub(encoder=encode_scope_frame_v2)` 构造 hub，
+即**每一帧发到线上的 v2 字节都出自这个函数**。所以由它生成的 fixture 与真实报文同构；
+脚本内还做了一次 `decode_scope_frame_v2` round-trip 自校验，字段表随头文件一起落到
+同名 `.json` 旁（旁注用，不入库）。
+
+## 想要"真机链路"级证据时（本次试过，记坑）
+
+上游 `rigplane_testkit.sim` 有 IC-7610 **LAN** 模拟器，能让 3.6.5 真连上电台
+（`state` 出 `active=MAIN`、`powerOn=true`），比 rigctld mock 更接近真机：
+
+```bash
+git clone --depth 1 --filter=blob:none --sparse https://github.com/rigplane/rigplane-core
+git -C <clone> sparse-checkout set rigplane_testkit tests/fixtures/ic7610   # 两个都要
+python -m rigplane_testkit.sim serve --radio ic7610 --control 127.0.0.1:39111
+# 启动行 JSON 给出 control_port（随机），必须传给 sidecar：
+#   rigplane --backend lan --model IC-7610 --host 127.0.0.1 --control-port <它> --user testuser …
+```
+
+三条踩过的坑，省后人时间：
+
+1. `--control-port` 不传给 sidecar → 它去默认 50001 找电台，报 `Not connected to radio`。
+2. `tests/fixtures/ic7610` **必须一起检出**：`_load_scope_templates()` 读
+   `tests/fixtures/ic7610/civ_pairs.jsonl`，缺了就不只是降级，是启动行 fidelity 直接从
+   `A` 掉到 `C`。
+3. 但 **scope 波形仍被 NAK**：订阅 `radio` 源回
+   `{"type":"error","message":"CI-V command 0x27 refused (NAK)"}`，
+   `audio_fft` 要"已观测到的频率与模式"，`iq_fft` 键缺失。也就是说 sim 不喂 scope 像素，
+   **想要真 scope 帧只能上真机（IC-705/7610）或走 `/api/v1/scope/summary` 之外的路径**。
+   本仓的 v2 迁移因此以上游编码器为唯一可信字节源。
+
 ## 环境
 
 Windows 11（本机中文控制台为 GBK，日志请落文件再读）、Python 3.13.2、
