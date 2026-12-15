@@ -5,6 +5,7 @@ option(RADIO_SUITE_UDP "构建 RS-BA1 UDP 真机链路 (需要 Qt6::Network)" ON
 
 set(RADIO_CORE_SRC
   civ.cpp
+  memory_record.cpp
   bands.cpp
   safety.cpp
   state.cpp

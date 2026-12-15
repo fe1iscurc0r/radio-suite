@@ -25,6 +25,8 @@ add_executable(radio_tests
   test_transport_serial.cpp
   test_engine_spike.cpp
   test_sidecar_compat.cpp
+  # W7.4a：内存写记录构造器，逐字节对账 2026-10-28 真机 IC-705 捕获帧
+  test_memory_record.cpp
   # vendored libsgp4 对 Vallado 官方 C++ 校验和语料逐行对账（纯数学，CI 三平台都跑）
   test_sgp4_vectors.cpp
   test_satellite.cpp
