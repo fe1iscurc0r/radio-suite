@@ -294,3 +294,10 @@ callsigns`，写侧改表驱动 + 两份拷贝 + 值域校验（tone 走 `[ctcss
 `default_tone_centihz = 8850`、`clear = "1a00_ff"`）。
 **本机没有可连的 IC-705，不得盲改后当真机验证过**：实现与逐字段单测可以先做，
 验收门必须留一条"真机写一个频道再读回比对"。
+
+> 2026-12-15 追加：**不必干等电台**。上游
+> `tests/fixtures/ic705_memory_calibration.json` 是 **2026-10-28 从真 IC-705 走 CI-V(USB)
+> 抓的标定**，含被 ACK 的 122 字节写帧、读写对称的读回、空槽 `FF`、以及
+> 全零 DTCS / 未设 TSQL 被 `FA` NAK 的样本。据它算出的完整偏移表、拒绝规则、
+> 测试计划与 fixture 入仓的许可取舍，见
+> **`docs/engine/ic705-memory-write-3644.md`**。
