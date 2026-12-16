@@ -264,10 +264,14 @@ TEST_CASE("session menu and memory reads update state", "[session][menu][memory]
   CHECK(s.menu_values.at(key) == std::vector<uint8_t>{0x20});
 
   civ::MemoryChannel m;
+  m.group = 1;
   m.channel = 5;
   m.freq_hz = 7'050'000;
   m.mode = civ::Mode::LSB;
   m.filter = 1;
+  m.tone_freq_centihz = 8850;
+  m.tsql_freq_centihz = 8850;
+  m.dtcs_code = 23;
   m.name = "TEST";
   f.session->writeMemoryChannel(m);
   s = f.session->store().snapshot();

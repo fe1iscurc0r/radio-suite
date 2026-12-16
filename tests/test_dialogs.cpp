@@ -117,10 +117,11 @@ TEST_CASE("memory channel dialog writes and reads back a channel", "[ui][memory]
   UiFixture::find<QPushButton>(&dlg, "mem_write")->click();
 
   const auto& mem = f.transport->sim().memory;
-  REQUIRE(mem.count(5) == 1);
-  CHECK(mem.at(5).freq_hz == 7'050'000ULL);
-  CHECK(mem.at(5).mode == radio::core::civ::Mode::LSB);
-  CHECK(mem.at(5).name == "TEST");
+  // 组默认 1、信道 5 → mock 按 组×100+信道 存
+  REQUIRE(mem.count(105) == 1);
+  CHECK(mem.at(105).freq_hz == 7'050'000ULL);
+  CHECK(mem.at(105).mode == radio::core::civ::Mode::LSB);
+  CHECK(mem.at(105).name == "TEST");
   CHECK(UiFixture::find<QLabel>(&dlg, "mem_readback")->text().contains("CH5"));
 
   auto s = f.session->store().snapshot();
