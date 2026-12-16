@@ -105,7 +105,12 @@ include 双根：`apps/desktop` + `libs/dsp`（`core/xxx.h`、`dsp/xxx.h` 前缀
    - 双 VFO：`0x25/0x26` 读 A/B、`0x07` 选 VFO、`0xB0` 交换、`0xA0` 等量；
      发射中拒绝切换，Split 发射中拒绝把 SUB 调到业余段外；
    - Set Mode：`0x1A 0x05 group item [value…]`，14 个常用项预设 + 任意项；
-   - Memory Channel：`0x1A 0x00` 26 字节块读写、`0x08` 选组/选信道。
+    - Memory Channel：`0x1A 0x00` 记录 = select + 47 字节块×2 + 16 字节名、
+      地址 = 组(2B BCD)+信道(2B BCD)（W7.4a，2026-12-15 按 2026-10-28 真机捕获帧
+      逐字节对账重写，旧 26 字节块是 b20 形状、真机会 NAK）；`0x08` 选组/选信道；
+      组缺失一律拒发，单测金标准见 `tests/test_memory_record.cpp`。**真机写→读回
+      比对的终验门未过（本机无可连 IC-705）**。
+
    - 中继频差：`0x0D` 100 Hz BCD（≤9.9999 MHz）可写可回读，`0x0F` 方向；
      LCD 与 `app/repeater_dialog.*` 同时显示 RX/TX 两个频率（DUP−/DUP+ 自动算 TX）。
    - 亚音：`0x16 0x5D/0x42/0x43/0x4B` + `0x1B 0x00/0x01/0x02`，EIA 50 音 +

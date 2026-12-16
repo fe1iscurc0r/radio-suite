@@ -58,17 +58,27 @@
 | 频率必须是正整数、≤ `max_hz=999_999_999`，且落在该 group 的 `freq_ranges` 内 | `_encode_record_frequency` |
 | `group` 不给就**拒写**，绝不静默写 group 0 | `build_memory_contents_set` docstring |
 
+> **2026-12-15 进度**：**接线完成**（同日第二刀）——`civ.{h,cpp}` 的
+> `MemoryChannel`/`readMemoryChannelFrame`/`writeMemoryChannelFrame`/
+> `parseMemoryChannelResponse` 全部切到本形状；mock 读写同步（空槽按真机口径回
+> `FF` 不回 NAK）；`RadioSession::readMemoryChannel(group, channel)`、写前本地校验
+> （拒发空帧）；记忆对话框补 组/双工/差频/DTCS、名 16。`ctest` 325/325 全绿。
+> 语义注意：写侧把"未设"亚音/DTCS 解析成电台默认（88.5 Hz / 023），**读回带的是
+> 已解析值**——roundtrip 相等要求调用方显式给值（三个测试因此改过）。
+
 ## 4. 实现清单（本仓）
 
-> **2026-12-15 进度**：第 1、2 条已落地为**未接线的独立模块**
+> **2026-12-15 进度**：第 1、2 条已落地为独立模块
 > `apps/desktop/core/memory_record.{h,cpp}`（进 `RADIO_CORE_SRC`），
 > 由 `tests/test_memory_record.cpp` 8 个用例钉住——其中金标准用例断言
-> **我们产出的 122 字节帧与真机被 ACK 的捕获帧逐字节相等**，实测通过
-> （`ctest` 325/325 全绿）。第 3–5 条是**接线**，属行为变更，待批。
+> **我们产出的 122 字节帧与真机被 ACK 的捕获帧逐字节相等**。
+> 同日**接线完成**（见 §4 开头的进度注）：第 3–5 条全部落地，`ctest` 325/325 全绿。
 
 1. `core/civ.h:struct MemoryChannel` 补：`group`（用 `-1`/`std::optional` 表达"未给"）、
    `dtcs_code`、`dtcs_polarity`、`duplex_tone`、`duplex_offset_hz`、`callsigns`（24B，默认全 `0x20`）；
    名字段容量 10 → 16。
+   实际落点：`tone_freq_hz/tsql_freq_hz`（Hz）改为 **`*_centihz`**（线上是 0.1 Hz 单位，
+   Hz 整数会丢 0.5 Hz）；`scan` **删除**（IC-705 记录不携带，对话框同步去掉该行）。
 2. `core/civ.cpp:writeMemoryChannelFrame` 重写为**表驱动**：字段表当数据放
    （照 §2），`copies=2` 展开，name 位移 +47；地址写 4 字节 BCD。
 3. 写前校验全部失败即**返回空 vector 并 `qWarning`**，不得发出半成品帧
