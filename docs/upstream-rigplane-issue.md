@@ -150,3 +150,74 @@ capability gating). Related: #4275, #4323, #4341, #4347, #4351, #3819, #2749.
 ---
 
 *（留档说明：后续上游回复/修复进展追加在本文末尾；工单硬边界=不改 rigplane 仓。）*
+
+## 2026-12-15 上游回复与复测（已修，回帖待发另纸批准）
+
+### 上游回复
+
+`#4352` 由 `morozsm` 于 2026-12-15T02:15:46Z 回复（comment id `7720893904`）：
+为 10 月未回致歉；称报告之后改了启动判定——只有 active freq/mode 仍属必需，
+unselected 与 split 改为可选，未答/被拒的可选读不再阻塞启动（指向 `#4802`
+`fix(MOR-4819)`，2026-11-26T06:26:17Z 合并，及后续 startup 改动）；**他们尚未跑过
+我们的 mock**，要求我们在最新 release 上复测，若仍卡那三条就贴日志与版本；
+并明确让我们**先按住 PR**，他们要先确认还有没有剩下的要修。
+
+同批还有 `#4340`（边界提案）的回复，见下节。
+
+### 复测结论：**3.6.5 已修复，本文正文描述的缺陷不再复现**
+
+工装：`tools/upstream/gate_probe.py`（内置自有 mock，不 import 上游
+`tests/fake_rigctld.py`，守路线 A）。同一台机、同一工装，唯一变量=版本。
+
+| 版本 | 结果 | 判据 |
+|---|---|---|
+| `3.0.0b20` | **仍复现**（退出码 2） | 60s 内 `still waiting on global.tx_state.split, receiver.main.unselected.freq_mode.freq_hz, .mode` 每 5s 重复，`/healthz` 全程 refused |
+| `3.6.5` | **通过**（退出码 0） | `initial state acquisition complete` → `web server listening`，`/healthz` 首次 **200 于 12.57s / 13.07s** 两次跑 |
+
+另用上游 main 版 `tests/fake_rigctld.py`（`743564ce`，11 788 B）做同构复核，
+结果一致：b20 60s 不开门，3.6.5 开门于 **12.68s**。两套后端都得同一结论，
+排除"是我们 mock 的运气"。
+
+### 源码依据（`rigplane 3.6.5` 装机树实测，不看说法看代码）
+
+上游落的正是本文「Expected」里提的**形态 (b)**：
+
+- `core/state_pipeline_contracts.py:625-648` `startup_critical_path()` 现在按 **slot** 判定：
+  `return path.slot in (None, VfoSlot.ACTIVE) and path.name in _STARTUP_CRITICAL_FREQ_MODE_NAMES`
+  —— 注释标 **MOR-5291**：「the live tuning pair is the active (or slotless) reading.
+  A/B slot leaves and unselected readings are optional extras」。
+- 同文件 `:622` `_STARTUP_CRITICAL_TX_STATE_NAMES = frozenset()` **已空集**——
+  注释标 **MOR-4456**：PTT 与 split 移出 critical，未答的发射态读在 deadline 后
+  以 unknown 供给，不再拒绝绑定。
+
+即本文根因第 3 条（criticality 只看字段名、不看 slot/receiver）已被正面修掉。
+
+### 顺带测出的版本跨度事实（升版要吃的账）
+
+- 采集字段数 **65 → 67**：新增 `receiver.main.operator_controls.repeater_offset_hz`、
+  `receiver.main.operator_toggles.dcd`。二者 profile 声明但 rigctld 后端**不读**，
+  10s deadline 后以 unknown 供给，不阻塞。
+- `/api/v1/scope` 帧格式换代（16B → **scope v2 56B** + 订阅握手），
+  `apps/spike/scope_wire.*` 需迁移。契约明细与迁移规格见
+  `docs/engine/rigplane-api-notes.md` 末尾「3.6.5 契约增量」一节。
+- **rigctld 后端无 scope 源、无音频流**（实测：WS 连上、subscribe 无 granted；
+  启动日志 `Audio bridge auto-start failed (non-loopback): active radio does not
+  support audio streaming`）。`ScopeCapable` 仅由 `backends/_icom_serial_base.py:1799`
+  实现。=> WO-274 的频谱/音频两指标**与 #4352 无关，仍需 LAN 后端（真机）**才可达。
+
+### 待办
+
+- [ ] 回帖 `#4352`（正文草稿已成，**非本仓 issue 评论，按 WO-275 §0.4/§10.7 另纸批准**；
+      上游已要求先按住 PR，故只回复测结论、不提 PR）。
+- [ ] `WO-275 §13`「rigplane sidecar 不切正式版」该行前提解除，改判见 roadmap。
+
+### `#4340` 边界提案的上游裁决（同批，2026-12-15T02:13:37Z，comment id `7720850958`）
+
+- **MCP：欢迎进上游，作为 optional extra**，四个条件——① optional extra，普通安装
+  不拉 MCP 依赖；② 只走 rigplane 既有 command path（与 webUI/API 同一条），不开旁路，
+  保证电台行为/拒绝/发射释放在一处；③ 工具表由电台 capabilities 派生，**不用固定 32 条**；
+  ④ 带不依赖真机的测试。第一刀小而聚焦，全套可分步；开工前若有别扭点先在该 thread 说。
+- **mailslot / `UtyCtrl.dll`：不进 rigplane**。理由：Icom 闭源专有许可、绑 Icom 付费
+  RS-BA1 且 Windows-only、DLL 可随时变更无法维护、rigplane 已有自研网络协议无缺口。
+  他们会写进文档；若保留，**rsba1-core 是正确的家，责任归我们**。
+- 关系定档：本仓路线不受损，改判落在 `docs/rsba1-core-collab.md`。

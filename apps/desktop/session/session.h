@@ -86,7 +86,7 @@ class RadioSession : public QObject {
                      std::span<const uint8_t> value);
 
   // ---- 记忆信道（0x1A 0x00 / 0x08）----
-  void readMemoryChannel(int channel);
+  void readMemoryChannel(int group, int channel);
   void writeMemoryChannel(const core::civ::MemoryChannel& mem);
   void selectMemoryGroup(int group);
   void selectMemoryChannel(int channel);

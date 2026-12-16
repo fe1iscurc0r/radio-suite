@@ -634,22 +634,30 @@ void RadioSession::writeMenuItem(uint8_t group, uint8_t item,
 
 // ---------------- 记忆信道 ----------------
 
-void RadioSession::readMemoryChannel(int channel) {
-  if (channel < 0 || channel > 99) {
-    qWarning() << "readMemoryChannel out of range:" << channel;
+void RadioSession::readMemoryChannel(int group, int channel) {
+  if (group < 0 || group > 99 || channel < 0 || channel > 99) {
+    qWarning() << "readMemoryChannel out of range: group" << group << "channel" << channel;
     return;
   }
-  transport_->send(core::civ::readMemoryChannelFrame(channel, radio_addr_));
+  transport_->send(core::civ::readMemoryChannelFrame(group, channel, radio_addr_));
   transport_->poll();
 }
 
 void RadioSession::writeMemoryChannel(const core::civ::MemoryChannel& mem) {
-  if (mem.channel < 0 || mem.channel > 99) {
-    qWarning() << "writeMemoryChannel out of range:" << mem.channel;
+  // group 必须显式给（IC-705 分组记忆；上游口径：缺失直接拒，不静默写 group 0）
+  if (mem.group < 0 || mem.group > 99 || mem.channel < 0 || mem.channel > 99) {
+    qWarning() << "writeMemoryChannel out of range: group" << mem.group
+               << "channel" << mem.channel;
     return;
   }
-  transport_->send(core::civ::writeMemoryChannelFrame(mem, radio_addr_));
-  transport_->send(core::civ::readMemoryChannelFrame(mem.channel, radio_addr_));
+  const auto frame = core::civ::writeMemoryChannelFrame(mem, radio_addr_);
+  if (frame.empty()) {
+    // 帧构造器本地校验失败（会遭电台 NAK 的取值），不发送
+    qWarning() << "writeMemoryChannel: invalid channel content refused locally";
+    return;
+  }
+  transport_->send(frame);
+  transport_->send(core::civ::readMemoryChannelFrame(mem.group, mem.channel, radio_addr_));
   transport_->poll();
 }
 

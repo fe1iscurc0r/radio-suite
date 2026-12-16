@@ -688,32 +688,40 @@ std::optional<MenuValue> parseMenuResponse(const CivFrame& f) {
 
 // ---------------- 记忆信道 ----------------
 
-std::vector<uint8_t> readMemoryChannelFrame(int channel, uint8_t to,
+std::vector<uint8_t> readMemoryChannelFrame(int group, int channel, uint8_t to,
                                             uint8_t from) {
   std::vector<uint8_t> body{kCmdMenu, kSubMemoryContents};
+  for (uint8_t b : bcdMsb(group, 2)) body.push_back(b);
   for (uint8_t b : bcdMsb(channel, 2)) body.push_back(b);
   return buildFrame(to, from, body);
 }
 
+MemoryWriteFields memoryWriteFieldsFrom(const MemoryChannel& mem) {
+  MemoryWriteFields f;
+  f.group = mem.group;
+  f.channel = mem.channel;
+  f.freq_hz = mem.freq_hz;
+  f.mode = static_cast<uint8_t>(mem.mode);
+  f.filter = mem.filter;
+  f.data_mode = mem.data_mode;
+  f.duplex = mem.duplex;
+  f.tone_mode = mem.tone_mode;
+  // 0 = 未设 → 交给电台默认（88.5 Hz / DTCS 023）；非 0 原样给 centi-Hz
+  if (mem.tone_freq_centihz > 0) f.tone_centihz = mem.tone_freq_centihz;
+  if (mem.tsql_freq_centihz > 0) f.tsql_centihz = mem.tsql_freq_centihz;
+  if (mem.dtcs_code > 0) f.dtcs_code = mem.dtcs_code;
+  f.dtcs_polarity = mem.dtcs_polarity;
+  f.duplex_offset_hz = mem.duplex_offset_hz;
+  f.callsigns = mem.callsigns;
+  f.name = mem.name;
+  return f;
+}
+
 std::vector<uint8_t> writeMemoryChannelFrame(const MemoryChannel& mem, uint8_t to,
                                              uint8_t from) {
-  std::vector<uint8_t> body{kCmdMenu, kSubMemoryContents};
-  for (uint8_t b : bcdMsb(mem.channel, 2)) body.push_back(b);
-  // 26 字节内容块（rigplane commands/memory.py:build_memory_contents_set）
-  body.push_back(static_cast<uint8_t>(mem.scan));
-  for (uint8_t b : freqToBcd5(mem.freq_hz).value_or(std::array<uint8_t, 5>{}))
-    body.push_back(b);
-  body.push_back(bcdByte(static_cast<int>(mem.mode)));
-  body.push_back(bcdByte(mem.filter));
-  body.push_back(static_cast<uint8_t>(((mem.data_mode & 0x0F) << 4) |
-                                      (mem.tone_mode & 0x0F)));
-  for (uint8_t b : bcdMsb(static_cast<int>(mem.tone_freq_hz), 3)) body.push_back(b);
-  for (uint8_t b : bcdMsb(static_cast<int>(mem.tsql_freq_hz), 3)) body.push_back(b);
-  std::string name = mem.name.substr(0, 10);
-  name.resize(10, '\0');
-  body.insert(body.end(), name.begin(), name.end());
-  body.push_back(0x00);  // 内容块第 26 字节（保留）
-  return buildFrame(to, from, body);
+  // W7.4a：按 3.6.5 / 真机捕获的表驱动形状（select + 块47×2 + 名16，地址 4B BCD）。
+  // 校验不过（含 group 缺失）返回空帧，调用方必须判空而不是照发。
+  return buildMemoryWriteFrame(memoryWriteFieldsFrom(mem), to, from);
 }
 
 std::vector<uint8_t> selectMemoryGroupFrame(int group, uint8_t to, uint8_t from) {
@@ -730,32 +738,56 @@ std::vector<uint8_t> selectMemoryChannelFrame(int channel, uint8_t to,
 }
 
 std::optional<MemoryChannel> parseMemoryChannelResponse(const CivFrame& f) {
-  // payload = [0x00, ch(2), scan, freq(5), mode, filter, nibbles, tone(3), tsql(3), name(10), pad]
-  if (f.cmd != kCmdMenu || f.payload.size() < 29 ||
-      f.payload[0] != kSubMemoryContents)
+  // 新形状（真机捕获证实）：payload = [sub, 组(2B BCD), 信道(2B BCD), record(111)]，
+  // 空槽 = [sub, addr4, 0xFF]。record = select + 块47×2 + 名16（name 在 record[95..110]）。
+  if (f.cmd != kCmdMenu || f.payload.empty() || f.payload[0] != kSubMemoryContents)
     return std::nullopt;
-  auto channel = bcdMsbToInt(std::span<const uint8_t>(f.payload).subspan(1, 2));
-  auto mode = bcdMsbToInt(std::span<const uint8_t>(f.payload).subspan(9, 1));
-  auto filter = bcdMsbToInt(std::span<const uint8_t>(f.payload).subspan(10, 1));
-  auto freq = bcdToFreq(std::span<const uint8_t>(f.payload).subspan(4, 5));
-  auto tone = bcdMsbToInt(std::span<const uint8_t>(f.payload).subspan(12, 3));
-  auto tsql = bcdMsbToInt(std::span<const uint8_t>(f.payload).subspan(15, 3));
-  if (!channel || !mode || !filter || !freq || !tone || !tsql) return std::nullopt;
-  auto m = modeFromCode(static_cast<uint8_t>(*mode));
-  if (!m) return std::nullopt;
+  const std::span<const uint8_t> p(f.payload);
+  if (p.size() == 6) return std::nullopt;  // 空槽（FF），按"无内容"处理
+  if (p.size() != 1 + 4 + 111) return std::nullopt;
+  const auto group = bcdMsbToInt(p.subspan(1, 2));
+  const auto channel = bcdMsbToInt(p.subspan(3, 2));
+  if (!group || !channel) return std::nullopt;
+  const auto* rec = p.data() + 5;
+  const auto freq = bcdToFreq(std::span<const uint8_t>(rec + 1, 5));
+  if (!freq) return std::nullopt;
+  const auto mode = modeFromCode(rec[6]);  // 裸 CI-V 码，不再 BCD
+  if (!mode) return std::nullopt;
+  const auto deci = [&](size_t at) {
+    return bcdMsbToInt(std::span<const uint8_t>(rec + at, 3));
+  };
+  const auto tone = deci(11);  // 0.1 Hz 单位
+  const auto tsql = deci(14);
+  if (!tone || !tsql) return std::nullopt;
+  const auto offset_units = bcdMsbToInt(std::span<const uint8_t>(rec + 21, 3));  // LSB-first
+  if (!offset_units) return std::nullopt;
+  const auto dtcs_code = bcdMsbToInt(std::span<const uint8_t>(rec + 18, 2));
+  if (!dtcs_code) return std::nullopt;
+
   MemoryChannel out;
+  out.group = *group;
   out.channel = *channel;
-  out.scan = f.payload[3];
   out.freq_hz = *freq;
-  out.mode = *m;
-  out.filter = *filter;
-  out.data_mode = (f.payload[11] >> 4) & 0x0F;
-  out.tone_mode = f.payload[11] & 0x0F;
-  out.tone_freq_hz = static_cast<uint32_t>(*tone);
-  out.tsql_freq_hz = static_cast<uint32_t>(*tsql);
-  std::string name(reinterpret_cast<const char*>(f.payload.data() + 18), 10);
-  while (!name.empty() && name.back() == '\0') name.pop_back();
-  out.name = name;
+  out.mode = *mode;
+  out.filter = rec[7];
+  out.data_mode = rec[8];
+  out.duplex = (rec[9] >> 4) & 0x0F;
+  out.tone_mode = rec[9] & 0x0F;
+  out.tone_freq_centihz = *tone * 10;
+  out.tsql_freq_centihz = *tsql * 10;
+  out.dtcs_code = *dtcs_code;
+  out.dtcs_polarity = rec[17];
+  out.duplex_offset_hz = static_cast<uint32_t>(*offset_units) * 100;
+  {
+    std::string cs(reinterpret_cast<const char*>(rec + 24), 24);
+    while (!cs.empty() && cs.back() == ' ') cs.pop_back();
+    out.callsigns = cs;
+  }
+  {
+    std::string name(reinterpret_cast<const char*>(rec + 95), 16);
+    while (!name.empty() && name.back() == ' ') name.pop_back();
+    out.name = name;
+  }
   return out;
 }
 

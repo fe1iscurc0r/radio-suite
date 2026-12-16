@@ -82,6 +82,7 @@
 | **L4** | 手机端渲染缝 #101 **定因**（不是修好） | 没有 L3 的帧录制，这条只能靠猜；4 条修法已被证伪，别再从原路进 | L1, L3 | 2 天（定因）|
 | **L5** | 平台债 #106 Linux + Qt 6.10（bus 析构 double-free / SQLite SegFault） | 只在 Linux 腿复现，与产品主线正交，插空做；不做完 CI 永远是「绿但脆」 | 独立 | 1–2 天 |
 | **L6** | MCP / PWA 的下一步（消费卫星数据、手机浏览器端） | 有价值但不阻塞任何 lane，本单只留接口不排工 | L2 | 另单 |
+| **L7** | **引擎升版 b20 → 3.6.5**（§17，2026-12-15 由 §16 触发条款拉起） | 上游 `#4352` 已修，本仓钉版依据失效；且 `ScopeCapable` 只存在于原生 Icom 后端——**频谱/音频两指标不是被 gate 卡的，升版不解决**，先把这条边界钉死再排后面的工 | 独立（可与 L1–L3 并行） | 5 步，见 §17 |
 
 **为什么不是「先去啃 #101」**：#101 是渲染正确性问题，快且脏，但它的四条直觉修法已经全部实测证伪
 （见 §7.1），第五条路（读 Qt 安卓源码）本机没有源码，第六条路（换 Qt Quick）是产品形态变更——
@@ -438,6 +439,7 @@ D13       L5 平台债 / 机动缓冲
 | L3 | 三家吃同一缓冲 + 性能数字 + 回放幂等 + 采样率变异对照 | 未开 |
 | L4 | 三条实验各有**结论**（含否定结论）并落 HANDOVER §7 | 未开 |
 | L5 | Linux ASan 报告 + 两平台各绿 + 回退能抓 | 未开 |
+| L7 | 见 §17.3 W7.1–W7.5 + §17.6；其中指标 1/2 与"真机 v2 帧"两条**明确不可本机验收** | **2026-12-15 主体完成**（W7.1–W7.5 全绿，剩 W7.4a / W7.5a 另单） |
 
 通用三条，任何 lane 缺一条就不算完成：
 
@@ -474,7 +476,7 @@ D13       L5 平台债 / 机动缓冲
 | Dire Wolf / liquid-dsp 整仓引入 | 调研 §3 结论：只在灵敏度真不足时再引，现在没有这个证据 |
 | iGate 阈值自调 | 先有可信计数再谈自调（§6.2） |
 | 自动天线旋转 / 后端方位控制 | 无硬件；且属"改装"，违反官方先导原则 |
-| rigplane sidecar 切 3.0 正式版（§8-6） | 上游 gate 阻塞未解除（#4352 未修），不等它 |
+| ~~rigplane sidecar 切 3.0 正式版（§8-6）~~ | **2026-12-15 前提解除**：上游 `#4352` 已由 `3.6.5` 修复（同工装 A/B 实测，见 `tools/upstream/README.md`）。改列 **L7 引擎升版**（§17） |
 | 存储权限 / 「所有文件访问」 | targetSdk 34 不给授，SAF 导出已经能用（验收清单 §2b） |
 | 上游 issue / PR 的自动化发布 | 另纸批准，且形态只征求意见、不附 PR |
 | Kotlin 原生薄壳（退路 E3） | 主路 E1′ 还没撞墙门槛（PTT 端到端 > 200 ms），提前做是浪费 |
@@ -534,3 +536,87 @@ ctest --test-dir build -R "sgp4|satellite|tle check" --output-on-failure   # 10 
   那三样都不在自主裁量范围内。
 - 本文与 `docs/HANDOVER.md` 冲突时，以 HANDOVER 的**事实**为准、以本文为**顺序**准；
   发现事实冲突，先按 HANDOVER 改本文，改不动就停下来写勘误。
+
+---
+
+## §17 L7 · 引擎升版 lane（2026-12-15 由 §16 触发条款拉起）
+
+### 17.1 触发与事实基线
+
+§16 写明「上游 rigplane 解除 `#4352` → 先改本文再动手」。该条件**已满足并实测确认**：
+
+- 上游 2026-12-15 回复 `#4352`，称启动 gate 已改（指向 `#4802`，2026-11-26 合并）。
+- 我方复测（`tools/upstream/gate_probe.py`，同工装同机、唯一变量=版本）：
+  `3.0.0b20` 退出码 2、60s 不开门、stuck 恰为原三条；`3.6.5` 退出码 0、
+  **12.57s / 13.07s** 开门、`/healthz` 200。另用上游 main 版 `fake_rigctld.py`
+  复核同结论（12.68s）。
+- 源码依据：3.6.5 `core/state_pipeline_contracts.py:625-648` 的 `startup_critical_path()`
+  已按 slot 判定（MOR-5291），`_STARTUP_CRITICAL_TX_STATE_NAMES` 已空集（MOR-4456）
+  ——正是我们 issue 里提的形态 (b)。
+- 上游最新正式版 `v3.6.5`（2026-12-14T13:36:29Z）。本仓文档基线仍是 `3.0.0b20`。
+- 装机树对拉 **709 个文件变更**；我们消费的 `/api/v1/ws`、`/api/v1/scope`、`/api/v1/audio`
+  三条路径均在位，但 **scope 帧已换 v2**、`web/websocket.py` 整文件删除。
+- 全部事实与契约增量：`docs/upstream-rigplane-issue.md` 末尾、
+  `docs/engine/rigplane-api-notes.md`「3.6.5 契约增量」、`tools/upstream/README.md`。
+
+### 17.2 本 lane 最重要的一条认知（先钉死，别白干）
+
+**rigctld 后端没有频谱源、没有音频流**：`ScopeCapable` 仅由
+`backends/_icom_serial_base.py:1799` 实现；3.6.5 实测 `subscribe` 后无 `granted`
+也无 `error`（静默），启动日志直接写 `active radio does not support audio streaming`。
+
+⇒ WO-274 的四指标判定必须改写：**指标 1（频谱）与指标 2（音频）从未被 `#4352` 卡住，
+升到 3.6.5 也仍不可达，需要 LAN 后端 + 真机**；只有指标 3（PTT 往返）与
+指标 4（断线重连）在 rigctld 后端下现在可测。原判定「全部阻塞于 sidecar 起不来」
+是**半错**：起不来是真，但起得来也只有一半能力。
+
+### 17.3 施工步骤与判据
+
+| 步 | 内容 | 判据（自主检测） | 依赖 |
+|---|---|---|---|
+| W7.1 | 把 `tools/upstream/gate_probe.py` 双版对照固化成 CI 可跑脚本 | `gate_probe.py --rigplane-python <3.6.5>` 退出码 0 且打印 `after<20s`；`<b20>` 退出码 2 且 stuck 恰 3 条 | 无 |
+| W7.2 | `apps/spike/scope_wire.{h,cpp}` 迁到 **v2 56B 头** | 新增单测按字段表逐 offset 断言：`msg_type==0x02`、`source_kind` 三值、flags bit0/bit1、`receiver 65535→None`、`seq` 为 **u32**、频率为 **double**、`coverage_*` 存在、pixels 可选、整帧长度自校验不等即报错 | W7.1 |
+| | **✅ 2026-12-15 完成（`63c777f`）**：fixture 由上游 `encode_scope_frame_v2` 生成（非手写）；`engine-spike` 补 v2 订阅握手（不发 subscribe 在 3.6.5 下永远收不到帧）。判据实跑：`radio_tests` **[engine] 47 断言 / 3 用例全绿**，全量 **191 用例 / 29724 断言全绿**，`engine-spike.exe` 编译通过 | 残留：真机 v2 报文样本未取到（上游 LAN sim 对 scope 波形 NAK `0x27`），见 `tools/upstream/README.md` |
+| W7.3 | 复核 `/api/v1/ws` cmd envelope（`set_freq`/`ptt`/`subscribe`）与订阅握手 | 用 3.6.5 sidecar + 自有 mock 发一条 `set_freq`，断言 `command_lifecycle` 字段名与 b20 落图一致；不一致则改本仓 `scope_wire` envelope 构造并记差异 | W7.1 |
+| | **✅ 2026-12-15 完成**：工装 `tools/upstream/ws_probe.py`（可重跑）。三条命令 `ok:true` 实测通过；**`subscribe` 已消失**、`state_update` 连上即推、**`command_lifecycle` 整场 0 条**（只推已 ack 的发起 session）。spike 相应改：去掉 subscribe、指标 3 改 response-id 关联计时。结论落 `docs/engine/rigplane-api-notes.md` §3b。⚠ 探针 RTT ≈2s 是 mock 的状态确认窗口，**不是**射频时延 | 残留：指标 3 出真数仍需真机 |
+| W7.4 | 复核 `rigs/ic705.toml [menu]` 与 `commands/memory.py` 两张移植表 | 逐条比对 `set_mode_dialog.cpp` 与 `core/civ.cpp:702` 的地址/长度常量；差异列表进 `docs/engine/rigplane-api-notes.md` | W7.1 |
+| | **✅ 2026-12-15 完成**：工装 `tools/upstream/toml_probe.py`。菜单 13/14 对齐（`[menu]` 节名其实不存在，`01 70` 两版皆无字面 → 是本仓注释不准，非回归）；**内存写通道改版**：b20 `bytearray(26)` → 3.6.5 表驱动 `record_length=64`（`select+47 块+16 名`）、`copies=2`、`addressing="group_channel"`（group 不给直接拒写）→ 拆 **W7.4a** | 见 §17.3 下方 W7.4a |
+| **W7.4a** | **施工规格已出**：`docs/engine/ic705-memory-write-3644.md`（真机捕获算出的完整偏移表 + 拒绝规则 + 测试计划）。关键转折——上游 `tests/fixtures/ic705_memory_calibration.json` 是 **2026-10-28 真 IC-705 CI-V 捕获**，含被 ACK 的 122 字节写帧与 NAK 样本，所以**编码对账不必等电台** | `MemoryChannel` 补 `group/dtcs/duplex_tone/duplex_offset/callsigns` + 名字段 10→16；帧形状 `select + 块47×2 + 名16`，地址 4 字节 BCD；单测断言与捕获帧**逐字节相等** | W7.4 |
+| | 终验门仍留真机：**写→读回比对→清空→确认 `FF`**。fixture 怎么入仓（vendor / 只抄 hex 进注释 / 自己重抓）是许可边界问题，见规格 §7，**待裁定** | 本机无可连 IC-705 | — |
+| W7.5 | 钉版策略：sidecar 启动时**打印并校验 rigplane 版本**，与文档基线不符即告警 | 起 3.6.5 → 界面/日志出现版本号且与 `docs/engine/rigplane-api-notes.md` 基线一致；改 `--rigplane-python` 指 b20 → 显式告警，不静默 | W7.2–W7.4 |
+| | **✅ 2026-12-15 完成（哨兵部分）**：版本源用 `/api/v1/ws` 的 `hello`（`proto/version/capabilities`，实测有）。落 `apps/spike/sidecar_compat.{h,cpp}` 纯函数 + `tests/test_sidecar_compat.cpp` 3 用例 / 17 断言（含 **3.10 必须 > 3.6** 的数字比较回归——按字符串比就会误判）。基线常量 `3.6.5`，不达即改状态栏文案不静默 | 见 W7.5a |
+| | **✅ 第 2 刀接线完成（同日）**：`civ.{h,cpp}` 三函数 + `MemoryChannel`（tone 改 centi-Hz、删 scan）+ mock（空槽回 `FF` 不回 NAK，真机口径）+ `RadioSession` 写前本地校验 + 对话框补 组/双工/差频/DTCS、名 16。`ctest` **325/325 全绿**。语义：写侧"未设"解析成电台默认，读回带已解析值。金标准（真机 ACK 帧逐字节）由 `test_memory_record` 继续钉着 | 终验门仍留真机写读回；fixture 许可取方案 B（只抄必要 hex 进注释） | — |
+| **W7.5a** | 
+ **本仓没有 rigplane 的启动与生命周期管理**：`apps/spike` 只连已在 `:8490` 跑着的外部 sidecar，`transport_pybridge` 起的是 rsba1-core Python 桥。所以哨兵目前只覆盖 spike 这一条路，主程序无处可校验 | 需 QProcess 拉起 + 端口/健康探测 + 版本握手 + 退出回收；属集成层，**另开工单**，不在 L7 范围 | 另单 |
+
+### 17.4 未验项（诚实口径）
+
+- 指标 1/2（频谱、音频）本 lane **一律不验**，缺 LAN 后端可连的电台；不得因
+  W7.2 单测绿就写成"频谱已通"。
+- `/api/v1/audio` 的 8B 帧头在 3.6.5 是否变动，本 lane 无测量源，挂"未核"。
+- `apps/desktop/bus/rigctld_server.cpp` 里"未选 VFO 回主值"的补丁：上游改为 slot-aware
+  后**它针对的墙已不存在**。本 lane 只记录、不删——删除属行为变更，需先跑 W7.5 的
+  版本哨兵确认线上钉的是 3.6.5。
+
+### 17.5 回滚点
+
+本 lane 全部分步独立提交，`tools/upstream/` 与文档段为纯追加，可逐笔 revert；
+W7.2 若判定不可行，回滚到本 lane 首个提交即恢复 b20 基线文档，不影响 L1–L6。
+
+### 17.6 本 lane 踩到的坑（照抄，别重踩）
+
+1. **`TEST_CASE` 名不能用中文**。ctest 把用例名当**命令行参数**回传给 exe，中文在
+   Windows ANSI 码页（本机 GBK）下变样，Catch2 报 `No test cases matched` → 判 Failed，
+   而**直接跑 exe 全绿**。本 lane 首版三个中文用例名，`ctest` 红了 2 条、`radio_tests.exe`
+   却 194/194 全过——排查了整整一轮。全仓现存 300+ 用例名都是 ASCII，这不是巧合。
+   判据要跑 **`ctest`，不能只跑 exe**。
+2. **`catch_discover_tests` 需要 Qt DLL 在 PATH 上**。构建前不 `PATH=D:\Qt\6.8.3\msvc2022_64\bin`
+   就会报 `Error running test executable`，看起来像代码问题，其实是 exe 起不来。
+3. **纯函数只加进 `tests/CMakeLists.txt` 不够**：`apps/spike/CMakeLists.txt` 里没编
+   `sidecar_compat.cpp`，`radio_tests` 全绿的同时 `engine-spike` **链接失败**。
+   新增源文件必须同时挂到测试目标与生产目标，且**要把生产目标也编一遍**。
+4. **上游 LAN sim 不喂 scope 波形**：`--radio ic7610` 能让电台连上（`active=MAIN`），
+   但对 scope 订阅回 `CI-V command 0x27 refused (NAK)`；`tests/fixtures/ic7610` 若不一起
+   检出，启动行的 `fidelity` 会从 `A` 悄悄掉到 `C`。想拿真 v2 帧只能上真机。
+5. **mock 的 PTT 回执 RTT ≈2s 不是时延**：mock 对 `t` 恒回 `0`，sidecar 等状态确认才放行
+   `response`。量级像固定确认窗口——**指标 3 出数必须真机**。

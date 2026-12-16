@@ -24,6 +24,9 @@ add_executable(radio_tests
   test_ft8_tx.cpp
   test_transport_serial.cpp
   test_engine_spike.cpp
+  test_sidecar_compat.cpp
+  # W7.4a：内存写记录构造器，逐字节对账 2026-10-28 真机 IC-705 捕获帧
+  test_memory_record.cpp
   # vendored libsgp4 对 Vallado 官方 C++ 校验和语料逐行对账（纯数学，CI 三平台都跑）
   test_sgp4_vectors.cpp
   test_satellite.cpp
@@ -39,7 +42,9 @@ add_executable(radio_tests
   "${CMAKE_SOURCE_DIR}/apps/desktop/app/satellite_tracker.cpp"
   # 纯数学，不碰控件：放这里而不是 radio_ui_tests，gui=OFF 的 CI 腿才跑得到
   test_waterfall_axis.cpp
-  "${CMAKE_SOURCE_DIR}/apps/spike/scope_wire.cpp")
+  "${CMAKE_SOURCE_DIR}/apps/spike/scope_wire.cpp"
+  # W7.5 版本哨兵：纯函数，连 sidecar 都不需要，故可进 radio_tests
+  "${CMAKE_SOURCE_DIR}/apps/spike/sidecar_compat.cpp")
 
 set_target_properties(radio_tests PROPERTIES AUTOMOC ON)
 
