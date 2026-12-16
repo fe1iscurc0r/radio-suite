@@ -2,9 +2,12 @@
 // radio-suite · app/scanner_workbench.cpp
 #include "app/scanner_workbench.h"
 
+#include "app/iq_live_feed.h"
 #include "dsp/iq_scanner.h"
 #include "iq/iq_file_source.h"
 
+#include <QCheckBox>
+#include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFormLayout>
@@ -14,6 +17,7 @@
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QSettings>
 #include <QSpinBox>
 #include <QTableWidget>
 #include <QVBoxLayout>
@@ -22,6 +26,8 @@
 #include <cstdint>
 #include <sstream>
 #include <vector>
+
+#include "ui_common/app_settings.h"
 
 namespace radio::app {
 namespace {
@@ -48,6 +54,28 @@ ScannerWorkbench::ScannerWorkbench(QWidget* parent) : QDialog(parent) {
   setWindowTitle("IQ 信道扫描器 — WO-276 P5");
   setMinimumSize(820, 520);
   auto* root = new QVBoxLayout(this);
+
+  // 源选择：文件回放 或 实时（设置里的 iq/source，rtl_tcp / 文件循环）
+  auto* source_row = new QHBoxLayout();
+  source_kind_ = new QComboBox(this);
+  source_kind_->setObjectName("sourceKind");
+  source_kind_->addItem("IQ 文件", 0);
+  source_kind_->addItem("实时源（设置 iq/source）", 1);
+  live_ = new QCheckBox("连续扫描", this);
+  live_->setObjectName("liveScan");
+  interval_ = new QSpinBox(this);
+  interval_->setObjectName("scanInterval");
+  interval_->setRange(200, 10000);
+  interval_->setSingleStep(100);
+  interval_->setValue(1000);
+  interval_->setSuffix(" ms");
+  source_row->addWidget(new QLabel("源", this));
+  source_row->addWidget(source_kind_, 1);
+  source_row->addWidget(live_);
+  source_row->addWidget(new QLabel("间隔", this));
+  source_row->addWidget(interval_);
+  root->addLayout(source_row);
+
   auto* file_row = new QHBoxLayout();
   file_path_ = new QLineEdit(this);
   file_path_->setObjectName("filePath");
@@ -98,6 +126,58 @@ ScannerWorkbench::ScannerWorkbench(QWidget* parent) : QDialog(parent) {
 
   connect(browse_button_, &QPushButton::clicked, this, &ScannerWorkbench::browse);
   connect(scan_button_, &QPushButton::clicked, this, &ScannerWorkbench::scan);
+  connect(live_, &QCheckBox::toggled, this, &ScannerWorkbench::setLive);
+  connect(source_kind_, &QComboBox::currentIndexChanged, this, [this] {
+    // 切回文件源就停实时（不悄悄留着定时器跑）
+    if (source_kind_->currentIndex() != 1) setLive(false);
+    live_->setEnabled(source_kind_->currentIndex() == 1);
+    interval_->setEnabled(source_kind_->currentIndex() == 1 && live_->isChecked());
+  });
+  live_->setEnabled(false);
+  interval_->setEnabled(false);
+}
+
+ScannerWorkbench::~ScannerWorkbench() = default;
+
+void ScannerWorkbench::setLive(bool on) {
+  if (source_kind_->currentIndex() != 1) on = false;
+  interval_->setEnabled(on);
+  if (!on) {
+    if (feed_) feed_->stop();
+    scan_button_->setEnabled(true);
+    return;
+  }
+  std::string err;
+  if (!feed_) {
+    feed_ = std::make_unique<IqLiveFeed>(this);
+    connect(feed_.get(), &IqLiveFeed::windowReady, this, [this] {
+      if (feed_->window().empty()) return;
+      runScan(feed_->window(), feed_->sampleRate(), feed_->centerFrequency());
+    });
+  }
+  const QSettings st = radio::ui::appSettings();
+  const QString spec = st.value("iq/source").toString();
+  std::string open_err;
+  auto source = createIqSourceFromSpec(
+      spec, sample_rate_->value() > 0 ? sample_rate_->value() : 0.0,
+      static_cast<uint64_t>(center_mhz_->value() * 1e6), &open_err);
+  if (!source) {
+    live_->setChecked(false);
+    results_->setRowCount(0);
+    setWindowTitle(QString("IQ 信道扫描器 — 实时源打不开：%1")
+                       .arg(QString::fromStdString(open_err)));
+    return;
+  }
+  feed_->setSource(std::move(source));
+  if (!feed_->start(&err, 4096, std::max(33, interval_->value()))) {
+    live_->setChecked(false);
+    setWindowTitle(QString("IQ 信道扫描器 — 实时启动失败：%1")
+                       .arg(QString::fromStdString(err)));
+    return;
+  }
+  scan_button_->setEnabled(false);
+  setWindowTitle(QString("IQ 信道扫描器 — 实时扫描中（%1 MS/s）")
+                     .arg(feed_->sampleRate() / 1e6, 0, 'f', 3));
 }
 
 void ScannerWorkbench::browse() {
@@ -107,6 +187,7 @@ void ScannerWorkbench::browse() {
 }
 
 void ScannerWorkbench::scan() {
+  if (live_->isChecked()) return;  // 连续扫描中不抢手动一拍
   const auto channels = parseChannels(channels_->toPlainText());
   if (channels.empty()) return;
   radio::iq::IqFileSource source(file_path_->text().toStdString());
@@ -122,8 +203,15 @@ void ScannerWorkbench::scan() {
   while (samples.size() < 4096 && source.readBlock(block))
     samples.insert(samples.end(), block.samples.begin(), block.samples.end());
   if (samples.size() > 4096) samples.resize(4096);
-  const auto found = radio::dsp::scanIqChannels(samples, source.sampleRate(),
-                                                source.centerFrequency(), channels);
+  runScan(samples, source.sampleRate(), source.centerFrequency());
+}
+
+// 文件与实时共用的分析+填表：唯一区别是样本从哪儿来
+void ScannerWorkbench::runScan(const std::vector<std::complex<float>>& samples,
+                               double sample_rate, uint64_t center_hz) {
+  const auto channels = parseChannels(channels_->toPlainText());
+  if (channels.empty() || samples.empty() || sample_rate <= 0.0) return;
+  const auto found = radio::dsp::scanIqChannels(samples, sample_rate, center_hz, channels);
   results_->setRowCount(static_cast<int>(found.size()));
   for (size_t i = 0; i < found.size(); ++i) {
     const auto& r = found[i];

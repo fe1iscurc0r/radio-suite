@@ -240,6 +240,8 @@ if(BUILD_GUI AND TARGET radio::ui_common)
     test_mode_buttons.cpp
     test_signal_workbench.cpp
     test_scanner_workbench.cpp
+    # P4/P5 实时化的取数核（dt 注入，纯离线可复跑）
+    test_iq_live_feed.cpp
     test_frequency_keypad.cpp
     test_audio_ui.cpp
     test_touch_dialog.cpp
@@ -262,7 +264,9 @@ if(BUILD_GUI AND TARGET radio::ui_common)
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/mode_buttons.cpp"
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/constellation_widget.cpp"
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/signal_workbench.cpp"
-    "${CMAKE_SOURCE_DIR}/apps/desktop/app/scanner_workbench.cpp")
+    "${CMAKE_SOURCE_DIR}/apps/desktop/app/scanner_workbench.cpp"
+    # P4/P5 实时化：两台工作台共用的取数核（含 Q_OBJECT，AUTOMOC 覆盖）
+    "${CMAKE_SOURCE_DIR}/apps/desktop/app/iq_live_feed.cpp")
   target_include_directories(radio_ui_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_SOURCE_DIR}/apps/desktop")

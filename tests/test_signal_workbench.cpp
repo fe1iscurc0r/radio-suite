@@ -9,6 +9,7 @@
 
 #include "app/constellation_widget.h"
 #include "app/signal_workbench.h"
+#include "qt_test_gui_app.h"
 
 TEST_CASE("signal workbench: QPSK four phases and quality fall with SNR", "[ui][quality]") {
   qputenv("QT_QPA_PLATFORM", "offscreen");
@@ -70,4 +71,19 @@ TEST_CASE("signal workbench: BPSK selector produces two phase clusters", "[ui][q
   }
   CHECK(left);
   CHECK(right);
+}
+
+TEST_CASE("signal workbench: defaults to synthetic source with live selectable", "[ui][signals]") {
+  qputenv("QT_QPA_PLATFORM", "offscreen");
+  qtTestGuiApp();  // 复用同一 QApplication，别在随机顺序下建第二个
+  radio::app::SignalWorkbench workbench;
+
+  auto* kind = workbench.findChild<QComboBox*>("sourceKind");
+  REQUIRE(kind != nullptr);
+  CHECK(kind->currentIndex() == 0);  // 默认合成，不悄悄去开实时源
+  CHECK(kind->count() == 2);
+  // 合成档下参数可用（实时档才会禁用它们，见 setLive）
+  CHECK(workbench.findChild<QSpinBox*>("sampleRate")->isEnabled());
+  CHECK(workbench.findChild<QSpinBox*>("samplesPerSymbol")->isEnabled());
+  CHECK(workbench.findChild<QPushButton*>("regenerate")->isEnabled());
 }
