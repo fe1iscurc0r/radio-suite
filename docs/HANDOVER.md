@@ -781,6 +781,38 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
   `git revert -m 1 53e8f19`（#92）→ `git revert -m 1 1844102`（#91）→
   `git revert -m 1 3e108ad`（#90）。
 
+### 2026-12-16 续：WO-275 L7 引擎升版（PR #94）+ WO-276 P4/P5 实时化
+
+- **触发**：上游 rigplane-core 回复我们的 `#4352` / `#4340`。复测确认 **#4352 已在
+  `3.6.5` 修复**（同工装 A/B：b20 退出码 2 卡三条路径；3.6.5 约 12.6–13.1s 开
+  `/healthz` 200），源码依据 `startup_critical_path()` 已 slot-aware（MOR-5291）+
+  TX_STATE critical 空集（MOR-4456）。`#4340` 裁决：MCP 欢迎进上游（optional extra、
+  走既有 command path、能力派生工具表、无硬件测试）；mailslot/`UtyCtrl.dll` 拒收
+  → 定性为「归属明确」，留 rsba1-core 自持 + 版本哨兵。
+- **L7 落地（#94，merge `28405af`）**：`tools/upstream/` 四件工装（gate_probe /
+  ws_probe / toml_probe / make_scope_v2_fixtures，自持 mock，不 import 上游测试文件）；
+  scope **v2** 56B 帧迁移 + 订阅握手（`apps/spike/scope_wire.*`，fixture 由上游
+  `encode_scope_frame_v2` 生成）；ws 通路去 `subscribe`、指标 3 改 response-id 关联；
+  版本哨兵 `apps/spike/sidecar_compat.*`。**关键认知修正**：rigctld 后端无 scope 源、
+  无音频流 → WO-274 指标 1/2 **从来不是被 #4352 卡的**，升版不解决，仍需 LAN + 真机。
+- **W7.4a**：IC-705 内存写通道按 **2026-10-28 真机捕获帧**重写——形状
+  `地址(组2B+信道2B BCD) + select + 块47×2 + 名16`，旧 26 字节块真机会 NAK；
+  金标准单测 `tests/test_memory_record.cpp` 断言与真机被 ACK 的 122 字节帧逐字节相等。
+  语义变更：写侧把「未设」解析成电台默认（88.5 Hz / DTCS 023），**读回带已解析值**；
+  `MemoryChannel` 的 tone 字段由 Hz 改 **centi-Hz**（Hz 整数会丢 0.5 Hz），`scan` 字段删除。
+- **P4/P5 实时化（本次）**：新增 `app/iq_live_feed.{h,cpp}` + `tests/qt_test_gui_app.h`；
+  信号工作台与信道扫描器各加**源选择**（合成/文件 ↔ 实时），实时档下采样率框禁用
+  （由源决定，避免"看着改了其实没改"）。判据：`[iq][live]` 6 用例 31 断言，含
+  「合成 QPSK → 切块 → 实时核 `pump(dt)` → 分析仍 LOCK 且质量分 > 50」；全量 **333/333**。
+- **新踩的坑（已记进 WO-276 §2b 与本段）**：一个测试二进制里多个 TU 各写
+  `static QApplication app(...)`，随机顺序下会建第二个 QApplication → `0xc0000409`
+  fastfail。正解是 `qtTestGuiApp()` 复用 `qApp`。
+- **未验**：真机 v2 scope 报文（上游 LAN sim 对 `0x27` NAK）；WO-274 指标 1/2；
+  W7.4a 的「真机写→读回→清空」终验门；P2 电视棒空口 30 分钟。均因**本机无可连硬件**。
+- **上游沟通**：`#4352` / `#4340` 的回复**尚未发**（按师傅节奏攒到 lane 收尾，且非本仓
+  issue 评论需另纸批准）。
+- **回滚点**：本段合并前 main = `28405af`。
+
 
 ## 7. 已知坑（省接手人时间）
 
