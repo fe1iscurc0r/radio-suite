@@ -35,8 +35,11 @@ class RtlTcpSource : public QObject, public IIqSource {
   double sampleRate() const override { return sample_rate_; }
   uint64_t centerFrequency() const override { return center_freq_; }
 
-  // 排空缓冲；无新数据返回 false
+  // 取下一块；无新数据返回 false
   bool readBlock(IqBlock& out) override;
+
+  // 运行中重调：流态下发 0x01 并更新 centerFrequency()；未流式或写失败返回 false
+  bool tuneTo(uint64_t center_hz) override;
 
   uint32_t tunerType() const { return tuner_type_; }
   uint32_t tunerGainCount() const { return tuner_gain_count_; }

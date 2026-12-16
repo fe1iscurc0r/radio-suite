@@ -44,6 +44,8 @@ class IqLiveFeed : public QObject {
   bool start(std::string* error, size_t window_samples, int interval_ms = 33);
   void stop();
   [[nodiscard]] bool running() const;
+  // 供自动跳频下发 tuneTo()；未设源返回 nullptr
+  [[nodiscard]] radio::iq::IIqSource* source() const { return source_.get(); }
 
   // 确定性推一拍：按 dt_ms 的样本预算取块，攒够窗口则刷新 window()。
   Pump pump(qint64 dt_ms);

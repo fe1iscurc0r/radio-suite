@@ -121,6 +121,16 @@ void RtlTcpSource::fail(const QString& why) {
   emit linkError(why);
 }
 
+bool RtlTcpSource::tuneTo(uint64_t center_hz) {
+  // 只有流态下重调才有意义：握手前发命令会被 dongle 丢，断链后写了也不生效
+  if (phase_ != Phase::Streaming) return false;
+  if (socket_.state() != QAbstractSocket::ConnectedState) return false;
+  const auto next = static_cast<uint32_t>(center_hz);
+  if (!sendCommand(rtltcp::kSetFrequency, next)) return false;
+  center_freq_ = next;  // 成功后才改口径，失败保持原值（调用方据此显示"未跳频"）
+  return true;
+}
+
 bool RtlTcpSource::sendCommand(uint8_t cmd, uint32_t param) {
   const auto pkt = rtltcp::command(cmd, param);
   return socket_.write(reinterpret_cast<const char*>(pkt.data()),

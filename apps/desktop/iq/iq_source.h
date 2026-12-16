@@ -34,6 +34,13 @@ class IIqSource {
 
   // 取下一块；暂无数据返回 false（网络源轮询语义，文件源到尾部返回 false）。
   virtual bool readBlock(IqBlock& out) = 0;
+
+  // 运行中重调中心频率（P5 自动跳频用）。默认不支持并返回 false——
+  // 调用方必须据此显示"未跳频"，不许假装调过了。
+  virtual bool tuneTo(uint64_t center_hz) {
+    (void)center_hz;
+    return false;
+  }
 };
 
 }  // namespace radio::iq

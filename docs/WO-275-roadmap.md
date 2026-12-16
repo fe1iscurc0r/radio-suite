@@ -605,11 +605,11 @@ W7.2 若判定不可行，回滚到本 lane 首个提交即恢复 b20 基线文�
 
 ### 17.6 本 lane 踩到的坑（照抄，别重踩）
 
-1. **`TEST_CASE` 名不能用中文**。ctest 把用例名当**命令行参数**回传给 exe，中文在
-   Windows ANSI 码页（本机 GBK）下变样，Catch2 报 `No test cases matched` → 判 Failed，
+1. **`TEST_CASE` 名不能用中文**（本仓 `docs/HANDOVER.md` §7 第 2 条**早已记录**，本次是我没先查
+   known-pitfalls 又踩一遍，抄此提醒后来人）：ctest 把用例名当**命令行参数**回传给 exe，
+   中文在 Windows ANSI 码页下变样，Catch2 报 `No test cases matched` → 判 Failed，
    而**直接跑 exe 全绿**。本 lane 首版三个中文用例名，`ctest` 红了 2 条、`radio_tests.exe`
-   却 194/194 全过——排查了整整一轮。全仓现存 300+ 用例名都是 ASCII，这不是巧合。
-   判据要跑 **`ctest`，不能只跑 exe**。
+   却 194/194 全过——排查了整整一轮。判据要跑 **`ctest`，不能只跑 exe**。
 2. **`catch_discover_tests` 需要 Qt DLL 在 PATH 上**。构建前不 `PATH=D:\Qt\6.8.3\msvc2022_64\bin`
    就会报 `Error running test executable`，看起来像代码问题，其实是 exe 起不来。
 3. **纯函数只加进 `tests/CMakeLists.txt` 不够**：`apps/spike/CMakeLists.txt` 里没编
