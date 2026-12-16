@@ -4,6 +4,8 @@
 
 #include <QApplication>
 #include <QByteArray>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QFile>
 #include <QLineEdit>
@@ -19,6 +21,7 @@
 #include <vector>
 
 #include "app/scanner_workbench.h"
+#include "qt_test_gui_app.h"
 
 TEST_CASE("scanner workbench: sample IQ file scans preset channels", "[ui][scanner]") {
   qputenv("QT_QPA_PLATFORM", "offscreen");
@@ -77,4 +80,29 @@ TEST_CASE("scanner workbench: sample IQ file scans preset channels", "[ui][scann
   CHECK(results->item(1, 0)->text().contains("✓"));
   CHECK_FALSE(results->item(2, 0)->text().contains("✓"));
   CHECK(results->item(3, 3)->text() == "—");
+}
+
+TEST_CASE("scanner workbench: live source controls default to file mode", "[ui][scanner]") {
+  qputenv("QT_QPA_PLATFORM", "offscreen");
+  qtTestGuiApp();  // 复用同一 QApplication，别在随机顺序下建第二个
+
+  radio::app::ScannerWorkbench workbench;
+
+  auto* kind = workbench.findChild<QComboBox*>("sourceKind");
+  auto* live = workbench.findChild<QCheckBox*>("liveScan");
+  auto* interval = workbench.findChild<QSpinBox*>("scanInterval");
+  auto* scan = workbench.findChild<QPushButton*>("scan");
+  REQUIRE(kind != nullptr);
+  REQUIRE(live != nullptr);
+  REQUIRE(interval != nullptr);
+
+  // 默认文件源：连续扫描与间隔必须禁用且不勾选（不允许悄悄挂着实时定时器）
+  CHECK(kind->currentIndex() == 0);
+  CHECK_FALSE(live->isChecked());
+  CHECK_FALSE(live->isEnabled());
+  CHECK_FALSE(interval->isEnabled());
+  CHECK(interval->value() == 1000);
+  CHECK(scan->isEnabled());
+  // 实时档位可选（真正的降级路径在 createIqSourceFromSpec 的单测里钉）
+  CHECK(kind->count() == 2);
 }

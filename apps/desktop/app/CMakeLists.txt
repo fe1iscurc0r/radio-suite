@@ -22,6 +22,7 @@ set(APP_SRC
   constellation_widget.cpp
   signal_workbench.cpp
   scanner_workbench.cpp
+  iq_live_feed.cpp
   WaterfallWidget.cpp
   meter_widgets.cpp
   dial_widget.cpp
