@@ -829,6 +829,17 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
   版本达标判定仍交 `apps/spike/sidecar_compat`，本层只如实报版本。判据：`[sidecar]`
   7 用例 39 断言（假 `/healthz` 用 QTcpServer 现搭，CI 无需装 rigplane），全量 **355/355**。
   主程序 UI 集成未接（另一刀）；真机 `rigplane web` 起停留人工验收。
+- **W7.5a 第二刀（2026-12-17，`feat/wo275-sidecar-ui`）**：哨兵 `sidecar_compat.{h,cpp}`
+  从 `apps/spike/` **上移到 `apps/desktop/engine/`**（`radio::spike`→`radio::engine`；
+  出现第二个消费者后基线常量只能有一处真相），spike 改 `target_link_libraries(radio::engine)`、
+  `radio_tests` 改编译路径，行为不变。新增 `app/sidecar_dialog.{h,cpp}` + 主窗状态栏
+  「引擎」按钮：四字段（设置键 `engine/rigplane_python`、`engine/rigplane_args`、
+  `engine/port`、`engine/attach`）+ 启停 + 状态/版本/告警。四条纪律各钉用例：
+  **打开不自动启动**、**attach 档 `program` 强制置空（故绝不回收别人进程）**、
+  **版本不达基线或未上报版本都必须告警**、**关窗即回收不留孤儿**。
+  判据：`[sidecar]` 13 用例 76 断言，全量 **361/361**；spike 目标仍编过（`BUILD_ENGINE_SPIKE=ON`）。
+  取舍：**面板生命周期 = 进程生命周期**（v1）；要"关窗仍在跑"须另设托管位置，
+  别把进程挂在 QDialog 上。
 - **CI 挂死教训（#97）**：新增地图用例触发真实 OSM 瓦片请求，把 Windows 的 Test 步骤
   挂死 55 分钟（同仓其它 run 正常，故不是 runner 抖动）。正解是用本仓既有
   `RADIO_SUITE_APRS_TILES=off` kill switch；**测试一律不许碰外网**。
