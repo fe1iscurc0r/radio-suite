@@ -593,6 +593,7 @@ ctest --test-dir build -R "sgp4|satellite|tle check" --output-on-failure   # 10 
 
 | | **✅ 真进程验收（同日补，本机 rigplane 3.6.5）**：拿真 sidecar 跑了一遍我们拼的 argv——**第一版默认参数是死的**：3.6.5 的 rigctld 后端要求 `--host`，缺它直接 `Error: rigctld backend requires --host.` 退出码 1。已改默认为 `-m rigplane --backend rigctld --host 127.0.0.1 --control-port 14532 --model IC-705`，复验 **`/healthz` 12.70s 开 200、`version 3.6.5`**。新增用例钉住默认值含 `--host`/`--control-port`（这条只能靠真进程发现，纯单测一律绿）| 同 #4352 复测口径：mock 由 `tools/upstream/gate_probe.py` 的自持 mock 提供 |
 | | **✅ 测试隔离（同日）**：`appSettings()` 加 `RADIO_SUITE_SETTINGS_DIR` 覆盖（设了就写该目录 ini，不碰 HKCU 注册表）。起因：面板存设置，同一测试二进制里前一用例点过「启动」把旧默认值落盘，后一用例读到被污染的值——**桌面测试此前没有设置隔离手段**，属通用坑 | 与 `RADIO_SUITE_APRS_DB`/`RADIO_SUITE_APRS_TILES` 同风格 |
+| | **⚠️ CI 才抓到的链接坑（同日修）**：`if(TARGET radio::engine) target_link_libraries(radio-suite …)` 被我嵌进了 `if(TARGET radio::bus)` 块内。本地 Qt 装了 HttpServer 所以 bus 存在、全绿无感；CI Windows 的 Qt 无 `Qt6::HttpServer` → bus 不存在 → engine 连带没链上 → `LNK2019: radio::engine::SidecarLauncher`。已移到顶层，并新增本地复现口径：`-DCMAKE_DISABLE_FIND_PACKAGE_Qt6HttpServer=ON` 单开 build 目录跑全量（本次 **337/337**，bus 目标按预期缺席）| 规矩：**可选依赖的 `if(TARGET …)` 只放顶层** |
 
 ### 17.4 未验项（诚实口径）
 

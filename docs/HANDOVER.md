@@ -847,6 +847,14 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
   2. **桌面测试此前没有设置隔离**：面板存设置 → 同一测试二进制里前序用例把旧默认值
      落进 HKCU 注册表，后序用例读到脏值随机失败。已加 `RADIO_SUITE_SETTINGS_DIR`
      （设了就走该目录 ini），测试里 `isolateSettings()`。与 `RADIO_SUITE_APRS_DB`/`RADIO_SUITE_APRS_TILES` 同风格。
+  3. **条件链接块的位置会静默改变结果**（CI Windows 才暴露，本地全绿）：我把
+     `if(TARGET radio::engine) target_link_libraries(radio-suite …)` 插在了
+     `if(TARGET radio::bus)` 块**内部**。本地 Qt 装了 HttpServer 所以 bus 存在、看不出问题；
+     CI Windows 的 Qt 无 `Qt6::HttpServer` → `radio::bus` 不存在 → 整个块被跳过 →
+     engine 也没链上 → `LNK2019: unresolved radio::engine::SidecarLauncher`。
+     **新增可选依赖的 `if(TARGET …)` 一律放顶层，别嵌在别的可选块里。**
+     复现手法（值得记）：`-DCMAKE_DISABLE_FIND_PACKAGE_Qt6HttpServer=ON` 单独开一个 build 目录，
+     就能在本地复刻"无 bus"的 CI 形态（本次 337/337，bus 相关目标自然缺席）。
 - **CI 挂死教训（#97）**：新增地图用例触发真实 OSM 瓦片请求，把 Windows 的 Test 步骤
   挂死 55 分钟（同仓其它 run 正常，故不是 runner 抖动）。正解是用本仓既有
   `RADIO_SUITE_APRS_TILES=off` kill switch；**测试一律不许碰外网**。
