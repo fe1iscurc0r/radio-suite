@@ -22,6 +22,7 @@ set(APP_SRC
   constellation_widget.cpp
   signal_workbench.cpp
   scanner_workbench.cpp
+  sidecar_dialog.cpp
   scan_hop_policy.cpp
   iq_live_feed.cpp
   WaterfallWidget.cpp
@@ -76,7 +77,12 @@ target_link_libraries(radio-suite PRIVATE
 # bus 在缺 Qt6::HttpServer 的套件（安卓交叉编译套件）里整个不建；RADIO_SUITE_HAVE_BUS
 # 由 radio_bus 的 PUBLIC 定义带进来，没链上的时候 app 侧总线相关代码走 #ifdef 分支
 if(TARGET radio::bus)
-  target_link_libraries(radio-suite PRIVATE radio::bus)
+  # sidecar 生命周期层（W7.5a）：radio::engine 在无 Qt6::Network 环境不生成，故条件链接
+if(TARGET radio::engine)
+  target_link_libraries(radio-suite PRIVATE radio::engine)
+endif()
+
+target_link_libraries(radio-suite PRIVATE radio::bus)
 else()
   message(STATUS "radio-suite: 本构建没有 radio::bus（缺 Qt6::HttpServer），对外总线不可用")
 endif()
