@@ -587,7 +587,8 @@ ctest --test-dir build -R "sgp4|satellite|tle check" --output-on-failure   # 10 
 | | **✅ 2026-12-15 完成（哨兵部分）**：版本源用 `/api/v1/ws` 的 `hello`（`proto/version/capabilities`，实测有）。落 `apps/spike/sidecar_compat.{h,cpp}` 纯函数 + `tests/test_sidecar_compat.cpp` 3 用例 / 17 断言（含 **3.10 必须 > 3.6** 的数字比较回归——按字符串比就会误判）。基线常量 `3.6.5`，不达即改状态栏文案不静默 | 见 W7.5a |
 | | **✅ 第 2 刀接线完成（同日）**：`civ.{h,cpp}` 三函数 + `MemoryChannel`（tone 改 centi-Hz、删 scan）+ mock（空槽回 `FF` 不回 NAK，真机口径）+ `RadioSession` 写前本地校验 + 对话框补 组/双工/差频/DTCS、名 16。`ctest` **325/325 全绿**。语义：写侧"未设"解析成电台默认，读回带已解析值。金标准（真机 ACK 帧逐字节）由 `test_memory_record` 继续钉着 | 终验门仍留真机写读回；fixture 许可取方案 B（只抄必要 hex 进注释） | — |
 | **W7.5a** | 
- **本仓没有 rigplane 的启动与生命周期管理**：`apps/spike` 只连已在 `:8490` 跑着的外部 sidecar，`transport_pybridge` 起的是 rsba1-core Python 桥。所以哨兵目前只覆盖 spike 这一条路，主程序无处可校验 | 需 QProcess 拉起 + 端口/健康探测 + 版本握手 + 退出回收；属集成层，**另开工单**，不在 L7 范围 | 另单 |
+  **本仓没有 rigplane 的启动与生命周期管理**：`apps/spike` 只连已在 `:8490` 跑着的外部 sidecar，`transport_pybridge` 起的是 rsba1-core Python 桥。所以哨兵目前只覆盖 spike 这一条路，主程序无处可校验 | 需 QProcess 拉起 + 端口/健康探测 + 版本握手 + 退出回收；属集成层，**另开工单**，不在 L7 范围 | 另单 |
+| | **✅ 2026-12-17 落地（本层）**：新增 `apps/desktop/engine/`——`sidecar_plan.{h,cpp}`（纯逻辑：`web --listen/--port` 参数拼装、`/healthz` JSON 解析区分「非 JSON / status 非 ok / 缺字段 / ok 无版本」、attach 模式判定）+ `sidecar_launcher.{h,cpp}`（QProcess 拉起、QNAM 轮询、deadline 落 Failed 带原因、`stop()` terminate→kill 回收；**attach 模式绝不 kill 别人的进程**；运行中改配置显式拒绝不悄悄重启）。版本是否达标仍交 `apps/spike/sidecar_compat`（已单测），本层只如实报版本不擅自降级。**未接主程序 UI**（集成是另一刀）。判据：`[sidecar]` 7 用例 39 断言（含 QTcpServer 假 `/healthz` 的 attach 就绪、畸形响应继续等、deadline 不永挂、缺二进制快败、stop 幂等），全量 **355/355** | 残余：真机 `rigplane web` 起停实测（本机有 3.6.5 venv 可跑，CI 无 rigplane，故集成层留人工验收） |
 
 ### 17.4 未验项（诚实口径）
 
