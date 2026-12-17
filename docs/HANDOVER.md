@@ -821,6 +821,17 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
   `radio_ui_tests` 因此补链 `aprs_map.cpp` + `radio::aprs_db`（又是"测试目标必须
   同编生产文件"那条坑）。判据：`[ui][scanner]` +4 用例，全量 **348/348**。
   判据 `[hop]` 7 用例 37 断言；全量 **340/340**。
+- **W7.5a sidecar 生命周期（2026-12-17，`feat/wo275-sidecar-lifecycle`）**：新增
+  `apps/desktop/engine/`——`sidecar_plan.{h,cpp}` 纯逻辑（`web --listen/--port` 拼装、
+  `/healthz` 解析区分「非 JSON / status 非 ok / 缺字段 / ok 无版本」）+
+  `sidecar_launcher.{h,cpp}`（QProcess 拉起、QNAM 轮询、deadline 落 Failed 带原因、
+  `stop()` terminate→kill 回收；**attach 模式绝不 kill 别人的进程**；运行中改配置显式拒绝）。
+  版本达标判定仍交 `apps/spike/sidecar_compat`，本层只如实报版本。判据：`[sidecar]`
+  7 用例 39 断言（假 `/healthz` 用 QTcpServer 现搭，CI 无需装 rigplane），全量 **355/355**。
+  主程序 UI 集成未接（另一刀）；真机 `rigplane web` 起停留人工验收。
+- **CI 挂死教训（#97）**：新增地图用例触发真实 OSM 瓦片请求，把 Windows 的 Test 步骤
+  挂死 55 分钟（同仓其它 run 正常，故不是 runner 抖动）。正解是用本仓既有
+  `RADIO_SUITE_APRS_TILES=off` kill switch；**测试一律不许碰外网**。
 - **新踩的坑（已记进 WO-276 §2b 与本段）**：一个测试二进制里多个 TU 各写
   `static QApplication app(...)`，随机顺序下会建第二个 QApplication → `0xc0000409`
   fastfail。正解是 `qtTestGuiApp()` 复用 `qApp`。
@@ -936,7 +947,9 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
 
 21. **Git Bash heredoc 写 .bat 会把 `>nul` 改写成 `>/dev/null`**：`call vcvars64.bat >nul 2>&1` 的重定向被换掉后 cmd 找不到该路径，vcvars 没执行，编译立刻报标准库头缺失（`qglobal.h(13): C1083 type_traits`）。批处理一律用写文件工具生成。同批装包坑：`pm install` 前后都比设备 `base.apk` 与构建产物的 md5，不一致就是装了旧包（2026-11-22 因此误判过一次「卫星页没进包」）。
 22. **链路活性只能用单调时钟**：`replyAgeMs`/`refreshLinkLiveness` 曾用墙钟，NTP 或 VM 挂起回拨时「tick 判死用的 now」与「请求时现算 age 的 now」会自相矛盾（`test_bus_link_health.cpp:186` 偶发失败，本机实测到一次会话里日期跨了几天）。已改 `steady_clock`（`session.cpp` 的 `monoMs()`，+1 避开 `last_rx_ms_==0` 的「从未收到」哨兵）；PTT 剩余秒数仍按墙钟。Linux + Qt 6.10 GUI 构建下 bus 用例 30/30。
-23. **Qt socket 不能随手丢进裸 `std::thread` 里当服务端/客户端跑**（2026-11-30 踩穿）：线程没有 QEventDispatcher 时，`QTcpServer` 在 `listen()` 阶段建的 `QSocketNotifier` 会失效——客户端 TCP 已 `connect` 成功，服务端 `newConnection` 永不触发；即便补一个 0 ms `QEventLoop` 预热把 accept 救活，工作线程里的写缓冲仍可能不落地（对端 3 s 收不到 12 字节）。正解是**异步 open + 单线程 `processEvents` 泵**（`RtlTcpSource` 即此形态：open 只发起连接，RTL0 握手在事件循环里完成并 emit `opened()`），测试与产品同用一个线程模型。另：带消费语义的 `pumpUntil` 谓词在循环判定后不要再多调一次（会把已排空的 `readBlock()` 调成假阴性）。
+23. **FetchContent 的 git clone 在这台机上要先设 `HTTPS_PROXY`**（2026-12-17）：新 worktree 首次 configure 拉 Catch2/pocketfft 直接 `fatal: unable to access`——git 不走系统代理，而 REST 通道（.NET）走。设 `$env:HTTPS_PROXY='http://127.0.0.1:7890'` 后 configure 一次过。这与推送时的 `-c http.proxy` 是两件事：前者影响 FetchContent，后者只影响 `git push/fetch`。
+24. **驱动 QNAM / QTimer 的测试必须先拿 app 实例**（2026-12-17，`test_sidecar_engine.cpp`）：本仓测试靠 `qtTestGuiApp()` 复用同一 `QApplication`。少了它，`QTcpServer::listen()` 成功、请求也发得出，但 `QNetworkReply::finished` 与 `QTimer` 超时**一个都不触发**，症状是"每个 `waitUntil` 都耗尽超时"，极易误判成实现 bug。纯函数用例不需要；一旦碰网络或定时器就必须加。
+25. **Qt socket 不能随手丢进裸 `std::thread` 里当服务端/客户端跑**（2026-11-30 踩穿）：线程没有 QEventDispatcher 时，`QTcpServer` 在 `listen()` 阶段建的 `QSocketNotifier` 会失效——客户端 TCP 已 `connect` 成功，服务端 `newConnection` 永不触发；即便补一个 0 ms `QEventLoop` 预热把 accept 救活，工作线程里的写缓冲仍可能不落地（对端 3 s 收不到 12 字节）。正解是**异步 open + 单线程 `processEvents` 泵**（`RtlTcpSource` 即此形态：open 只发起连接，RTL0 握手在事件循环里完成并 emit `opened()`），测试与产品同用一个线程模型。另：带消费语义的 `pumpUntil` 谓词在循环判定后不要再多调一次（会把已排空的 `readBlock()` 调成假阴性）。
 ## 8. 工单脉络
 
 | 单 | 主题 | 交付 |
