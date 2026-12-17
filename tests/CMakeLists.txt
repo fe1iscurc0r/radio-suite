@@ -243,6 +243,8 @@ if(BUILD_GUI AND TARGET radio::ui_common)
     test_mode_buttons.cpp
     test_signal_workbench.cpp
     test_scanner_workbench.cpp
+    # W7.5a：rigplane sidecar 生命周期（假 /healthz 用 QTcpServer 现搭）
+    test_sidecar_engine.cpp
     # P4/P5 实时化的取数核（dt 注入，纯离线可复跑）
     test_iq_live_feed.cpp
     test_frequency_keypad.cpp
@@ -288,6 +290,9 @@ if(BUILD_GUI AND TARGET radio::ui_common)
     Qt6::Widgets
     Qt6::Network
     Catch2::Catch2WithMain)
+  if(TARGET radio::engine)
+    target_link_libraries(radio_ui_tests PRIVATE radio::engine)
+  endif()
   set_target_properties(radio_ui_tests PROPERTIES AUTOMOC ON)
   catch_discover_tests(radio_ui_tests)
 endif()
