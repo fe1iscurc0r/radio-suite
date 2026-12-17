@@ -10,6 +10,7 @@
 #include <QElapsedTimer>
 #include <QHostAddress>
 #include <QLabel>
+#include <QDir>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QSpinBox>
@@ -24,6 +25,19 @@
 namespace {
 
 using radio::app::SidecarDialog;
+
+// 面板点「启动」会存设置；测试必须落到临时目录，别写用户注册表。
+void isolateSettings() {
+  static QString dir = [] {
+    QString d = QDir::tempPath() + QStringLiteral("/radio-suite-sidecar-test-%1")
+                    .arg(QCoreApplication::applicationPid());
+    QDir().mkpath(d);
+    // 每次进程全新，避免上一轮残留把默认值断言带偏
+    QFile::remove(d + QStringLiteral("/radio-suite.ini"));
+    return d;
+  }();
+  qputenv("RADIO_SUITE_SETTINGS_DIR", QDir::toNativeSeparators(dir).toUtf8());
+}
 
 bool waitUntil(const std::function<bool()>& pred, int ms) {
   QElapsedTimer clock;
@@ -87,9 +101,26 @@ TEST_CASE("sidecar spec from fields: attach forces empty program and trims args"
   CHECK(attached.port == 18490);
 }
 
+TEST_CASE("sidecar dialog: default args carry rigctld host and control port",
+          "[ui][sidecar]") {
+  qputenv("QT_QPA_PLATFORM", "offscreen");
+  qtTestGuiApp();
+  isolateSettings();
+
+  // 真机验证过的教训（2026-12-17，rigplane 3.6.5）：缺 `--host` 时
+  // "rigctld backend requires --host." 直接退出码 1，面板整个是死的。
+  SidecarDialog dlg;
+  auto* args = dlg.findChild<QLineEdit*>("baseArgs");
+  REQUIRE(args != nullptr);
+  CHECK(args->text().contains("--host"));
+  CHECK(args->text().contains("--control-port"));
+  CHECK(args->text().contains("-m rigplane"));
+}
+
 TEST_CASE("sidecar dialog: opening does not auto-start anything", "[ui][sidecar]") {
   qputenv("QT_QPA_PLATFORM", "offscreen");
   qtTestGuiApp();
+  isolateSettings();
 
   SidecarDialog dlg;
   auto* start = dlg.findChild<QPushButton*>("start");
@@ -110,6 +141,7 @@ TEST_CASE("sidecar dialog: ready state shows version and keeps it quiet when bas
           "[ui][sidecar]") {
   qputenv("QT_QPA_PLATFORM", "offscreen");
   qtTestGuiApp();
+  isolateSettings();
 
   FakeHealth health(R"({"status":"ok","pid":11,"version":"3.6.5"})");
   REQUIRE(health.listen(QHostAddress::LocalHost, 0));
@@ -134,6 +166,7 @@ TEST_CASE("sidecar dialog: below-baseline version is surfaced, never silenced",
           "[ui][sidecar]") {
   qputenv("QT_QPA_PLATFORM", "offscreen");
   qtTestGuiApp();
+  isolateSettings();
 
   FakeHealth health(R"({"status":"ok","pid":12,"version":"3.0.0b20"})");
   REQUIRE(health.listen(QHostAddress::LocalHost, 0));
@@ -153,6 +186,7 @@ TEST_CASE("sidecar dialog: version-less readiness says so instead of guessing",
           "[ui][sidecar]") {
   qputenv("QT_QPA_PLATFORM", "offscreen");
   qtTestGuiApp();
+  isolateSettings();
 
   FakeHealth health(R"({"status":"ok"})");
   REQUIRE(health.listen(QHostAddress::LocalHost, 0));
@@ -170,6 +204,7 @@ TEST_CASE("sidecar dialog: version-less readiness says so instead of guessing",
 TEST_CASE("sidecar dialog: close is safe when nothing was started", "[ui][sidecar]") {
   qputenv("QT_QPA_PLATFORM", "offscreen");
   qtTestGuiApp();
+  isolateSettings();
 
   SidecarDialog dlg;
   QCloseEvent ev;

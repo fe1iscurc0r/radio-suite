@@ -840,6 +840,13 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
   判据：`[sidecar]` 13 用例 76 断言，全量 **361/361**；spike 目标仍编过（`BUILD_ENGINE_SPIKE=ON`）。
   取舍：**面板生命周期 = 进程生命周期**（v1）；要"关窗仍在跑"须另设托管位置，
   别把进程挂在 QDialog 上。
+- **同一刀的两次真发现**（都值得接手人知道）：
+  1. **纯单测全绿 ≠ 能用**：拿本机真 rigplane 3.6.5 跑我们拼的 argv，第一版默认参数
+     直接 `Error: rigctld backend requires --host.` 退出码 1。补齐 `--host/--control-port`
+     后 **12.70s `/healthz` 200、version 3.6.5**。教训：涉及外部 CLI 的拼装，必须真跑一次。
+  2. **桌面测试此前没有设置隔离**：面板存设置 → 同一测试二进制里前序用例把旧默认值
+     落进 HKCU 注册表，后序用例读到脏值随机失败。已加 `RADIO_SUITE_SETTINGS_DIR`
+     （设了就走该目录 ini），测试里 `isolateSettings()`。与 `RADIO_SUITE_APRS_DB`/`RADIO_SUITE_APRS_TILES` 同风格。
 - **CI 挂死教训（#97）**：新增地图用例触发真实 OSM 瓦片请求，把 Windows 的 Test 步骤
   挂死 55 分钟（同仓其它 run 正常，故不是 runner 抖动）。正解是用本仓既有
   `RADIO_SUITE_APRS_TILES=off` kill switch；**测试一律不许碰外网**。

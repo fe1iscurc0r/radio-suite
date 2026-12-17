@@ -591,6 +591,9 @@ ctest --test-dir build -R "sgp4|satellite|tle check" --output-on-failure   # 10 
 | | **✅ 2026-12-17 第一刀落地（PR #98）**：新增 `apps/desktop/engine/`——`sidecar_plan.{h,cpp}`（纯逻辑：`web --listen/--port` 参数拼装、`/healthz` JSON 解析区分「非 JSON / status 非 ok / 缺字段 / ok 无版本」、attach 模式判定）+ `sidecar_launcher.{h,cpp}`（QProcess 拉起、QNAM 轮询、deadline 落 Failed 带原因、`stop()` terminate→kill 回收；**attach 模式绝不 kill 别人的进程**；运行中改配置显式拒绝不悄悄重启）。判据：`[sidecar]` 7 用例 39 断言，全量 **355/355**（假 `/healthz` 用 QTcpServer 现搭，CI 不装 rigplane、不碰外网）| 残余：真机 `rigplane web` 起停实测（本机有 3.6.5 venv 可跑，CI 无 rigplane）|
 | | **✅ 第二刀主程序接入完成（2026-12-17）**：`sidecar_compat.{h,cpp}` 从 `apps/spike/` **上移到 `apps/desktop/engine/`**（命名空间 `radio::spike`→`radio::engine`，基线常量只留一处真相；spike 与测试改链接，行为不变）。新增 `apps/desktop/app/sidecar_dialog.{h,cpp}` + 主窗状态栏「引擎」按钮：解释器/进程参数/端口/attach 四字段（设置键 `engine/rigplane_python`、`engine/rigplane_args`、`engine/port`、`engine/attach`），启动/停止 + 状态/版本/告警三行。四条纪律各钉用例：**打开不自动启动**、**attach 档 `program` 强制置空故绝不回收别人进程**、**版本不达基线必须显示告警（含"未上报版本"也算不可判定→告警）**、**关窗即回收不留孤儿**。判据：`[sidecar]` 13 用例 76 断言，全量 **361/361**；spike 目标仍编过（`-DBUILD_ENGINE_SPIKE=ON`）| 残余：真机 `rigplane web` 起停人工验收（CI 无 rigplane）；面板生命周期=进程生命周期是 v1 取舍，若要"关窗仍在跑"需另设托管位置 |
 
+| | **✅ 真进程验收（同日补，本机 rigplane 3.6.5）**：拿真 sidecar 跑了一遍我们拼的 argv——**第一版默认参数是死的**：3.6.5 的 rigctld 后端要求 `--host`，缺它直接 `Error: rigctld backend requires --host.` 退出码 1。已改默认为 `-m rigplane --backend rigctld --host 127.0.0.1 --control-port 14532 --model IC-705`，复验 **`/healthz` 12.70s 开 200、`version 3.6.5`**。新增用例钉住默认值含 `--host`/`--control-port`（这条只能靠真进程发现，纯单测一律绿）| 同 #4352 复测口径：mock 由 `tools/upstream/gate_probe.py` 的自持 mock 提供 |
+| | **✅ 测试隔离（同日）**：`appSettings()` 加 `RADIO_SUITE_SETTINGS_DIR` 覆盖（设了就写该目录 ini，不碰 HKCU 注册表）。起因：面板存设置，同一测试二进制里前一用例点过「启动」把旧默认值落盘，后一用例读到被污染的值——**桌面测试此前没有设置隔离手段**，属通用坑 | 与 `RADIO_SUITE_APRS_DB`/`RADIO_SUITE_APRS_TILES` 同风格 |
+
 ### 17.4 未验项（诚实口径）
 
 - 指标 1/2（频谱、音频）本 lane **一律不验**，缺 LAN 后端可连的电台；不得因

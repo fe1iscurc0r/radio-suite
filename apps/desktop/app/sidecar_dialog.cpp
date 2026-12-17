@@ -59,7 +59,7 @@ SidecarDialog::SidecarDialog(QWidget* parent) : QDialog(parent) {
   program_->setPlaceholderText(QStringLiteral("python.exe 或 venv 内解释器全路径"));
   base_args_ = new QLineEdit(this);
   base_args_->setObjectName(QStringLiteral("baseArgs"));
-  base_args_->setPlaceholderText(QStringLiteral("-m rigplane --backend rigctld --model IC-705"));
+  base_args_->setPlaceholderText(QStringLiteral("-m rigplane --backend rigctld --host 127.0.0.1 --control-port 14532 --model IC-705"));
   port_ = new QSpinBox(this);
   port_->setObjectName(QStringLiteral("port"));
   port_->setRange(1, 65535);
@@ -118,7 +118,7 @@ void SidecarDialog::loadSettings() {
   QSettings st = radio::ui::appSettings();
   program_->setText(st.value(QLatin1String(kKeyPython)).toString());
   base_args_->setText(st.value(QLatin1String(kKeyArgs),
-                               QStringLiteral("-m rigplane --backend rigctld --model IC-705"))
+                               QStringLiteral("-m rigplane --backend rigctld --host 127.0.0.1 --control-port 14532 --model IC-705"))
                           .toString());
   port_->setValue(st.value(QLatin1String(kKeyPort), 8490).toInt());
   attach_->setChecked(st.value(QLatin1String(kKeyAttach), false).toBool());
