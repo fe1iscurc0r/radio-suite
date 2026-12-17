@@ -8,6 +8,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDateTime>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFormLayout>
@@ -74,6 +75,18 @@ ScannerWorkbench::ScannerWorkbench(QWidget* parent) : QDialog(parent) {
   source_row->addWidget(live_);
   source_row->addWidget(new QLabel("间隔", this));
   source_row->addWidget(interval_);
+  // 自动跳频 / 驻留时间（P5 尾巴）：只在实时连续扫描下有意义
+  auto_hop_ = new QCheckBox("自动跳频", this);
+  auto_hop_->setObjectName("autoHop");
+  dwell_ = new QSpinBox(this);
+  dwell_->setObjectName("dwellMs");
+  dwell_->setRange(200, 30000);
+  dwell_->setSingleStep(100);
+  dwell_->setValue(1500);
+  dwell_->setSuffix(" ms");
+  source_row->addWidget(auto_hop_);
+  source_row->addWidget(new QLabel("驻留", this));
+  source_row->addWidget(dwell_);
   root->addLayout(source_row);
 
   auto* file_row = new QHBoxLayout();
@@ -127,11 +140,20 @@ ScannerWorkbench::ScannerWorkbench(QWidget* parent) : QDialog(parent) {
   connect(browse_button_, &QPushButton::clicked, this, &ScannerWorkbench::browse);
   connect(scan_button_, &QPushButton::clicked, this, &ScannerWorkbench::scan);
   connect(live_, &QCheckBox::toggled, this, &ScannerWorkbench::setLive);
+  connect(auto_hop_, &QCheckBox::toggled, this, [this](bool on) {
+    hop_.setEnabled(on);
+    dwell_->setEnabled(on);
+    if (!on) hop_.reset();
+  });
+  connect(dwell_, &QSpinBox::valueChanged, this, [this](int ms) { hop_.setDwellMs(ms); });
+  dwell_->setEnabled(false);
+  auto_hop_->setEnabled(false);
   connect(source_kind_, &QComboBox::currentIndexChanged, this, [this] {
     // 切回文件源就停实时（不悄悄留着定时器跑）
     if (source_kind_->currentIndex() != 1) setLive(false);
     live_->setEnabled(source_kind_->currentIndex() == 1);
     interval_->setEnabled(source_kind_->currentIndex() == 1 && live_->isChecked());
+    auto_hop_->setEnabled(source_kind_->currentIndex() == 1 && live_->isChecked());
   });
   live_->setEnabled(false);
   interval_->setEnabled(false);
@@ -139,20 +161,46 @@ ScannerWorkbench::ScannerWorkbench(QWidget* parent) : QDialog(parent) {
 
 ScannerWorkbench::~ScannerWorkbench() = default;
 
+// 跳频：只在实时档、且策略要求改频时才动源；动不了就如实写在标题上
+void ScannerWorkbench::applyHop(uint64_t current_center_hz) {
+  if (!feed_ || last_results_.empty()) return;
+  const auto d = hop_.decide(last_results_, current_center_hz,
+                             static_cast<qint64>(QDateTime::currentMSecsSinceEpoch()));
+  if (!d.retune || d.target_center_hz == 0) {
+    if (hop_.enabled()) setWindowTitle(QStringLiteral("IQ 信道扫描器 — %1").arg(d.reason));
+    return;
+  }
+  auto* src = feed_->source();
+  const bool ok = src && src->tuneTo(d.target_center_hz);
+  setWindowTitle(QStringLiteral("IQ 信道扫描器 — %1 → %2 MHz%3")
+                     .arg(d.reason)
+                     .arg(d.target_center_hz / 1e6, 0, 'f', 3)
+                     .arg(ok ? QString() : QStringLiteral("（源不支持重调，未跳频）")));
+}
+
 void ScannerWorkbench::setLive(bool on) {
   if (source_kind_->currentIndex() != 1) on = false;
   interval_->setEnabled(on);
   if (!on) {
     if (feed_) feed_->stop();
     scan_button_->setEnabled(true);
+    auto_hop_->setEnabled(false);
+    auto_hop_->setChecked(false);  // 退出实时即停跳频，别悄悄留着策略
+    dwell_->setEnabled(false);
+    hop_.reset();
+    setWindowTitle(QStringLiteral("IQ 信道扫描器 — WO-276 P5"));
     return;
   }
+  auto_hop_->setEnabled(true);
+  dwell_->setEnabled(auto_hop_->isChecked());
   std::string err;
   if (!feed_) {
     feed_ = std::make_unique<IqLiveFeed>(this);
     connect(feed_.get(), &IqLiveFeed::windowReady, this, [this] {
       if (feed_->window().empty()) return;
-      runScan(feed_->window(), feed_->sampleRate(), feed_->centerFrequency());
+      const uint64_t center = feed_->centerFrequency();
+      runScan(feed_->window(), feed_->sampleRate(), center);
+      applyHop(center);
     });
   }
   const QSettings st = radio::ui::appSettings();
@@ -212,6 +260,7 @@ void ScannerWorkbench::runScan(const std::vector<std::complex<float>>& samples,
   const auto channels = parseChannels(channels_->toPlainText());
   if (channels.empty() || samples.empty() || sample_rate <= 0.0) return;
   const auto found = radio::dsp::scanIqChannels(samples, sample_rate, center_hz, channels);
+  last_results_ = found;  // 跳频决策复用同一份结果，不重算第二遍
   results_->setRowCount(static_cast<int>(found.size()));
   for (size_t i = 0; i < found.size(); ++i) {
     const auto& r = found[i];

@@ -27,6 +27,9 @@ add_executable(radio_tests
   test_sidecar_compat.cpp
   # W7.4a：内存写记录构造器，逐字节对账 2026-10-28 真机 IC-705 捕获帧
   test_memory_record.cpp
+  # P5 尾巴：自动跳频/驻留策略（纯逻辑，时间注入，不碰 socket）
+  test_scan_hop_policy.cpp
+  "${CMAKE_SOURCE_DIR}/apps/desktop/app/scan_hop_policy.cpp"
   # vendored libsgp4 对 Vallado 官方 C++ 校验和语料逐行对账（纯数学，CI 三平台都跑）
   test_sgp4_vectors.cpp
   test_satellite.cpp
@@ -266,7 +269,9 @@ if(BUILD_GUI AND TARGET radio::ui_common)
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/signal_workbench.cpp"
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/scanner_workbench.cpp"
     # P4/P5 实时化：两台工作台共用的取数核（含 Q_OBJECT，AUTOMOC 覆盖）
-    "${CMAKE_SOURCE_DIR}/apps/desktop/app/iq_live_feed.cpp")
+    "${CMAKE_SOURCE_DIR}/apps/desktop/app/iq_live_feed.cpp"
+    # P5 尾巴：扫描器用的跳频策略（radio_tests 与 radio_ui_tests 都要编，别只挂一边）
+    "${CMAKE_SOURCE_DIR}/apps/desktop/app/scan_hop_policy.cpp")
   target_include_directories(radio_ui_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_SOURCE_DIR}/apps/desktop")
