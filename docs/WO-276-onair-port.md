@@ -44,7 +44,7 @@
 | 可读性层（P1-b） | 已合（#85）：dB 网格/标尺、RBW、色标、时间轴、频率口径、hover 读数 |
 | 同源基准（P1-a） | 已做（`evidence/2026-11-30-onair-baseline/`、`evidence/2026-11-30-iq-ui/`）；差距主要是配色/色标，不是抽稀算法 |
 | 色标（P1-c） | 本批：`apps/desktop/app/waterfall_colormap.h` 移植 OnAir 9 张 stop 表 + Turbo 多项式（§13 并入，NOTICE/licensing-onair.md 登记）；GL 侧改 256×1 LUT 纹理，色标条同源；设置键 `ui/waterfall_map`（默认 classic） |
-| 抽稀/峰保 | 本仓既有「按列区间取 max」与峰保衰减与 OnAir 数量级一致，**未逐 bin 移植**（基准表见证据 NOTES） |
+| 抽稀/峰保 | 窗归一已对齐（2026-12-17）：`libs/dsp/dsp/specwin.h` 移植 OnAir specwin（5 窗 unit-RMS + ENBW 表，§13 并入已登记），`IqSpectrumAnalyzer::setWindowType` 接入；本仓 dBFS 读数口径不变（相干增益归一），344 用例全绿。bin→列抽稀（MainWindow 按列区间取 max）与峰保衰减语义与 OnAir 一致，判定**不再欠逐 bin 移植**；残余：窗型默认 Hann、UI 未开切换入口（按需再加）。OnAir 的 zoomfft/CIC 抽取流水线属大件，仍按 §1 不并 |
 
 ### P2 IQ 源与录制格式（接电视棒的前提）
 
@@ -113,7 +113,8 @@
 | 扫描核心 | `dsp/iq_scanner.*`：一次 FFT 后按预设中心/带宽积分功率、噪声底 SNR、信道内峰值；带外显式标注 |
 | 文件工作台 | `app/scanner_workbench.*`：IQ 文件/采样率/中心频率/预设信道可编辑，表格出功率/SNR/峰值；主窗状态栏入口 |
 | 验收 | 全量 **314/314**；实窗 A/B 双音打勾、empty 不检测、outside —（`evidence/2026-11-30-scanner/`） |
-| 未做 | APRS 地理地图复用；~~实时 rtl_tcp 扫描~~ **已接**（2026-12-16 连续扫描档，复用 `IqLiveFeed`）；~~自动跳频/驻留时间~~ **已接**（同日，见下） |
+| 未做 | ~~APRS 地理地图复用~~ **已接**（2026-12-17）；~~实时 rtl_tcp 扫描~~ **已接**（2026-12-16 连续扫描档，复用 `IqLiveFeed`）；~~自动跳频/驻留时间~~ **已接**（同日，见下） |
+| APRS 地图复用（2026-12-17） | 预设信道行支持可选尾部「纬度 经度」（十进制度，越界整行不收——不编造坐标）；扫描器加「在地图上标注带位置的信道」按钮，把带位置的信道推到主窗 APRS 地图标注层（`AprsMapWidget::ScanMarker`：命中=橙色环、未命中=灰虚线环，与台站层独立）。无地图面板时按钮禁用并说明，不假装能标。判据：`[ui][scanner]` 4 新用例（解析越界拒收、无图禁用、只推带位置信道、离屏渲染冒烟），全量 **348/348**。OnAir 的 `pos_predict`/`derived_kin`/`rangeplot` 等地图件绑飞机栈（TrackHub/ADS-B/ImGui），按 §1 不并入 |
 | 自动跳频/驻留（2026-12-16） | 纯策略 `app/scan_hop_policy.{h,cpp}`：时间注入、不碰 socket。规则 = 带内检出取 SNR 最高者驻留；**驻留期内不抖**（别处冒出更强信号也不换，到期才重判）；无占用则按预设顺序轮询前进并回绕；全带外明说「跳了也看不到」而不给假目标。`IIqSource::tuneTo()` 新增（默认 false），`RtlTcpSource` 仅在流态下发 `0x01` 且**成功才改 center 口径**；UI 在源不支持时标题写「未跳频」，不假装调过。判据：`[hop]` **7 用例 37 断言**；全量 **340/340**。 |
 
 ## §2b 与其它 lane 的交叉点（开工前先登记，别在同一段代码上打架）

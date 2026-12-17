@@ -194,7 +194,9 @@ void MainWindow::buildDesktopUi() {
   auto* scanner_button_ = new QPushButton("扫描器", central);
   scanner_button_->setToolTip("IQ 文件预设信道扫描：功率/SNR/峰值偏移");
   connect(scanner_button_, &QPushButton::clicked, this, [this] {
-    radio::app::ScannerWorkbench dlg(this);
+    // 把主窗 APRS 地图传给扫描器：带位置的预设信道可在地图上标注（WO-276 P5）
+    radio::app::ScannerWorkbench dlg(
+        this, aprs_panel_ ? aprs_panel_->mapWidget() : nullptr);
     dlg.exec();
   });
   status_row->addWidget(scanner_button_);

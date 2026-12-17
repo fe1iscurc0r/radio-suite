@@ -268,6 +268,8 @@ if(BUILD_GUI AND TARGET radio::ui_common)
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/constellation_widget.cpp"
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/signal_workbench.cpp"
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/scanner_workbench.cpp"
+    # P5 尾巴：扫描器标注层引用 AprsMapWidget——测试目标必须同编生产文件
+    "${CMAKE_SOURCE_DIR}/apps/desktop/app/aprs_map.cpp"
     # P4/P5 实时化：两台工作台共用的取数核（含 Q_OBJECT，AUTOMOC 覆盖）
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/iq_live_feed.cpp"
     # P5 尾巴：扫描器用的跳频策略（radio_tests 与 radio_ui_tests 都要编，别只挂一边）
@@ -282,6 +284,7 @@ if(BUILD_GUI AND TARGET radio::ui_common)
     radio::modes
     radio::dsp
     radio::iq
+    radio::aprs_db
     Qt6::Widgets
     Qt6::Network
     Catch2::Catch2WithMain)

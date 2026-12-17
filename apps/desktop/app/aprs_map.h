@@ -15,6 +15,7 @@
 #include <QWidget>
 
 #include <string>
+#include <vector>
 
 namespace radio::aprs {
 class StationStore;
@@ -28,7 +29,18 @@ class AprsMapWidget : public QWidget {
  public:
   explicit AprsMapWidget(QWidget* parent = nullptr);
 
+  // 扫描信道标注层（WO-276 P5 复用）：带位置的信道在地图上画环，
+  // detected = 命中（本次扫描 SNR 过门限）用高亮，否则灰环。
+  struct ScanMarker {
+    double lat = 0.0;
+    double lon = 0.0;
+    QString label;
+    bool detected = false;
+  };
+
   void setStations(const radio::aprs::StationStore* store);
+  void setScanMarkers(std::vector<ScanMarker> markers);
+  const std::vector<ScanMarker>& scanMarkers() const { return scan_markers_; }
   void setCenter(double lat, double lon, int zoom = -1);
   void setSelected(const QString& key);
   void setTileUrl(const QString& url_template);  // 含 {z}/{x}/{y}
@@ -58,6 +70,7 @@ class AprsMapWidget : public QWidget {
   void requestTile(int z, int x, int y);
   void drawGraticule(QPainter& p);
   void drawStations(QPainter& p);
+  void drawScanMarkers(QPainter& p);
   QString stationKeyAt(const QPoint& pos) const;
 
   const radio::aprs::StationStore* store_ = nullptr;
@@ -78,6 +91,7 @@ class AprsMapWidget : public QWidget {
 
   QString selected_;
   QHash<QString, QPointF> hit_;  // 最近一次绘制的屏幕位置（点击命中）
+  std::vector<ScanMarker> scan_markers_;
 
   bool dragging_ = false;
   QPoint press_pos_;

@@ -3,6 +3,7 @@
 #include "app/scanner_workbench.h"
 
 #include "app/iq_live_feed.h"
+#include "app/aprs_map.h"
 #include "dsp/iq_scanner.h"
 #include "iq/iq_file_source.h"
 
@@ -31,9 +32,8 @@
 #include "ui_common/app_settings.h"
 
 namespace radio::app {
-namespace {
 
-std::vector<radio::dsp::ScanChannel> parseChannels(const QString& text) {
+std::vector<radio::dsp::ScanChannel> parseScanChannels(const QString& text) {
   std::vector<radio::dsp::ScanChannel> out;
   std::istringstream stream(text.toStdString());
   std::string line;
@@ -44,14 +44,27 @@ std::vector<radio::dsp::ScanChannel> parseChannels(const QString& text) {
     uint64_t hz = 0;
     double bw = 0.0;
     if (!(row >> name >> hz >> bw) || bw <= 0.0) continue;
-    out.push_back({name, hz, bw});
+    radio::dsp::ScanChannel ch;
+    ch.name = name;
+    ch.center_hz = hz;
+    ch.bandwidth_hz = bw;
+    // 可选尾部：纬度 经度（十进制度）。缺省无位置；有值但越界则整行不收，
+    // 宁可不标也不画错位置。
+    double lat = 0.0, lon = 0.0;
+    if (row >> lat) {
+      if (!(row >> lon)) continue;
+      if (lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0) continue;
+      ch.has_pos = true;
+      ch.lat = lat;
+      ch.lon = lon;
+    }
+    out.push_back(ch);
   }
   return out;
 }
 
-}  // namespace
-
-ScannerWorkbench::ScannerWorkbench(QWidget* parent) : QDialog(parent) {
+ScannerWorkbench::ScannerWorkbench(QWidget* parent, AprsMapWidget* map)
+    : QDialog(parent), map_(map) {
   setWindowTitle("IQ 信道扫描器 — WO-276 P5");
   setMinimumSize(820, 520);
   auto* root = new QVBoxLayout(this);
@@ -119,7 +132,8 @@ ScannerWorkbench::ScannerWorkbench(QWidget* parent) : QDialog(parent) {
 
   channels_ = new QPlainTextEdit(this);
   channels_->setObjectName("channels");
-  channels_->setPlaceholderText("每行：名称 中心频率Hz 带宽Hz");
+  channels_->setPlaceholderText(
+      "每行：名称 中心频率Hz 带宽Hz [纬度 经度]（位置可选，十进制度）");
   channels_->setPlainText(
       "# 预设信道（可编辑）\n"
       "A 99700000 50000\n"
@@ -130,6 +144,14 @@ ScannerWorkbench::ScannerWorkbench(QWidget* parent) : QDialog(parent) {
   root->addWidget(new QLabel("预设信道", this));
   root->addWidget(channels_);
 
+  // WO-276 P5「APRS 地图复用」：把带位置的预设信道标注到主窗 APRS 地图。
+  // 没有地图（map_ 为空）时禁用并说明，不假装能标。
+  mark_button_ = new QPushButton("在地图上标注带位置的信道", this);
+  mark_button_->setObjectName("markOnMap");
+  mark_button_->setEnabled(map_ != nullptr);
+  if (map_ == nullptr) mark_button_->setToolTip("主窗没有 APRS 地图面板，无法标注");
+  root->addWidget(mark_button_);
+
   results_ = new QTableWidget(this);
   results_->setObjectName("results");
   results_->setColumnCount(6);
@@ -139,6 +161,7 @@ ScannerWorkbench::ScannerWorkbench(QWidget* parent) : QDialog(parent) {
 
   connect(browse_button_, &QPushButton::clicked, this, &ScannerWorkbench::browse);
   connect(scan_button_, &QPushButton::clicked, this, &ScannerWorkbench::scan);
+  connect(mark_button_, &QPushButton::clicked, this, &ScannerWorkbench::markOnMap);
   connect(live_, &QCheckBox::toggled, this, &ScannerWorkbench::setLive);
   connect(auto_hop_, &QCheckBox::toggled, this, [this](bool on) {
     hop_.setEnabled(on);
@@ -228,6 +251,26 @@ void ScannerWorkbench::setLive(bool on) {
                      .arg(feed_->sampleRate() / 1e6, 0, 'f', 3));
 }
 
+void ScannerWorkbench::markOnMap() {
+  if (map_ == nullptr) return;  // 无地图：按钮本应禁用，双保险
+  const auto channels = parseScanChannels(channels_->toPlainText());
+  std::vector<AprsMapWidget::ScanMarker> markers;
+  for (const auto& ch : channels) {
+    if (!ch.has_pos) continue;  // 不带位置的信道不标注（不编造坐标）
+    bool detected = false;
+    for (const auto& r : last_results_) {
+      if (r.channel.name == ch.name && r.channel.center_hz == ch.center_hz) {
+        detected = r.detected;
+        break;
+      }
+    }
+    markers.push_back({ch.lat, ch.lon,
+                       QString::fromStdString(ch.name), detected});
+  }
+  map_->setScanMarkers(std::move(markers));
+  if (!map_->scanMarkers().empty()) map_->refresh();
+}
+
 void ScannerWorkbench::browse() {
   const QString path = QFileDialog::getOpenFileName(
       this, "选择 IQ 文件", {}, "IQ 文件 (*.cu8 *.cs8 *.ci16 *.cu16 *.cf32 *.sigmf-data *.wav);;所有文件 (*)");
@@ -236,7 +279,7 @@ void ScannerWorkbench::browse() {
 
 void ScannerWorkbench::scan() {
   if (live_->isChecked()) return;  // 连续扫描中不抢手动一拍
-  const auto channels = parseChannels(channels_->toPlainText());
+  const auto channels = parseScanChannels(channels_->toPlainText());
   if (channels.empty()) return;
   radio::iq::IqFileSource source(file_path_->text().toStdString());
   source.setSampleRate(sample_rate_->value());
@@ -257,7 +300,7 @@ void ScannerWorkbench::scan() {
 // 文件与实时共用的分析+填表：唯一区别是样本从哪儿来
 void ScannerWorkbench::runScan(const std::vector<std::complex<float>>& samples,
                                double sample_rate, uint64_t center_hz) {
-  const auto channels = parseChannels(channels_->toPlainText());
+  const auto channels = parseScanChannels(channels_->toPlainText());
   if (channels.empty() || samples.empty() || sample_rate <= 0.0) return;
   const auto found = radio::dsp::scanIqChannels(samples, sample_rate, center_hz, channels);
   last_results_ = found;  // 跳频决策复用同一份结果，不重算第二遍

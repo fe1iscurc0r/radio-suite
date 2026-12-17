@@ -109,6 +109,11 @@ void AprsMapWidget::setMyPosition(bool has, double lat, double lon) {
   update();
 }
 
+void AprsMapWidget::setScanMarkers(std::vector<ScanMarker> markers) {
+  scan_markers_ = std::move(markers);
+  update();
+}
+
 void AprsMapWidget::refresh() { update(); }
 
 double AprsMapWidget::worldSize() const {
@@ -292,6 +297,39 @@ void AprsMapWidget::drawStations(QPainter& p) {
   }
 }
 
+// 扫描信道标注（WO-276 P5）：命中=橙色实线环+标签，未命中=灰色虚线环。
+// 与台站层独立，不带轨迹/点击语义。
+void AprsMapWidget::drawScanMarkers(QPainter& p) {
+  if (scan_markers_.empty()) return;
+  const QPointF tl = project(center_lat_, center_lon_) -
+                     QPointF(width() / 2.0, height() / 2.0);
+  const double world = worldSize();
+  p.setFont(QFont("Segoe UI", 8));
+  for (const auto& m : scan_markers_) {
+    double x = lonToWorldX(m.lon, world) - tl.x();
+    double y = latToWorldY(m.lat, world) - tl.y();
+    // 经度跨 ±180°：取最短环程
+    while (x - width() / 2.0 > world / 2.0) x -= world;
+    while (width() / 2.0 - x > world / 2.0) x += world;
+    if (x < -24 || x > width() + 24 || y < -24 || y > height() + 24) continue;
+    if (m.detected) {
+      QPen pen(QColor(255, 170, 60), 2.2);
+      p.setPen(pen);
+      p.setBrush(Qt::NoBrush);
+      p.drawEllipse(QPointF(x, y), 11.0, 11.0);
+      p.setPen(QColor(255, 170, 60));
+      if (!m.label.isEmpty()) p.drawText(QPointF(x + 14, y + 4), m.label);
+    } else {
+      QPen pen(QColor(120, 130, 140), 1.6, Qt::DashLine);
+      p.setPen(pen);
+      p.setBrush(Qt::NoBrush);
+      p.drawEllipse(QPointF(x, y), 11.0, 11.0);
+      p.setPen(QColor(150, 160, 170));
+      if (!m.label.isEmpty()) p.drawText(QPointF(x + 14, y + 4), m.label);
+    }
+  }
+}
+
 void AprsMapWidget::paintEvent(QPaintEvent*) {
   QPainter p(this);
   p.setRenderHint(QPainter::Antialiasing, true);
@@ -321,6 +359,7 @@ void AprsMapWidget::paintEvent(QPaintEvent*) {
 
   drawGraticule(p);
   drawStations(p);
+  drawScanMarkers(p);
 
   p.setPen(QColor(170, 200, 215));
   p.setFont(QFont("Segoe UI", 8));

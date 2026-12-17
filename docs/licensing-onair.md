@@ -19,6 +19,7 @@ OnAir contributors）。许可：**GPL-3.0-or-later**。
 |---|---|---|---|
 | 瀑布色标 stop 表 + Turbo 多项式 | `app/gfx/colormap.h` | `apps/desktop/app/waterfall_colormap.h` | 表/公式移植；只取 9 张表，去掉自定义渐变与亮度对比度结构 |
 | rtl_tcp 线协议事实（12B RTL0 头 / 5B 大端命令 / 裸 cu8） | （第三方 osmocom rtl-sdr `src/rtl_tcp.c`，非 OnAir） | `apps/desktop/iq/rtl_tcp_proto.h` | 仅协议事实，无代码复制 |
+| specwin 显示窗（5 窗 unit-RMS + ENBW 表） | `core/src/dsp/zoom_spectrum.cpp` L18–62（上游 `d751df2`，2026-12-16） | `libs/dsp/dsp/specwin.h` | 纯函数移植；Hann 改走同一周期余弦和路径（上游走其 spectrum.cpp 助手），去对 `dsp_compat.h` 依赖；`IqSpectrumAnalyzer::setWindowType` 消费，读数口径（相干增益 dBFS）保持本仓不变 |
 
 ## 未并入（明示）
 

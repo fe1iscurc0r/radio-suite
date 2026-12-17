@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // radio-suite · tests/test_scanner_workbench.cpp — WO-276 P5 文件扫描 UI
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <QApplication>
@@ -9,6 +10,7 @@
 #include <QDoubleSpinBox>
 #include <QFile>
 #include <QLineEdit>
+#include <QPixmap>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSpinBox>
@@ -20,6 +22,7 @@
 #include <random>
 #include <vector>
 
+#include "app/aprs_map.h"
 #include "app/scanner_workbench.h"
 #include "qt_test_gui_app.h"
 
@@ -105,4 +108,93 @@ TEST_CASE("scanner workbench: live source controls default to file mode", "[ui][
   CHECK(scan->isEnabled());
   // 实时档位可选（真正的降级路径在 createIqSourceFromSpec 的单测里钉）
   CHECK(kind->count() == 2);
+}
+
+// ---- P5 尾巴：APRS 地图复用（带位置信道标注）----------------------------
+
+TEST_CASE("scanner channels: optional trailing lat lon parsed, out of range rejected",
+          "[ui][scanner]") {
+  using radio::app::parseScanChannels;
+  const auto no_pos = parseScanChannels(QString::fromUtf8("A 99700000 50000"));
+  REQUIRE(no_pos.size() == 1);
+  CHECK_FALSE(no_pos[0].has_pos);
+
+  const auto with_pos = parseScanChannels(
+      QString::fromUtf8("BRIDGE 145700000 12000 35.6586 139.7454"));
+  REQUIRE(with_pos.size() == 1);
+  CHECK(with_pos[0].has_pos);
+  CHECK(with_pos[0].lat == Catch::Approx(35.6586));
+  CHECK(with_pos[0].lon == Catch::Approx(139.7454));
+
+  // 纬度越界：整行不收（宁可不标也不画错位置）
+  CHECK(parseScanChannels(QString::fromUtf8("BAD 145000000 12000 95.0 139.0")).empty());
+  CHECK(parseScanChannels(QString::fromUtf8("BAD 145000000 12000 -35.0 200.0")).empty());
+  // 只有纬度没有经度：不收
+  CHECK(parseScanChannels(QString::fromUtf8("BAD 145000000 12000 35.0")).empty());
+  // 位置可选：不带位置的行照常收
+  const auto mixed = parseScanChannels(
+      QString::fromUtf8("A 99700000 50000\nB 100500000 50000 31.23 121.47"));
+  REQUIRE(mixed.size() == 2);
+  CHECK_FALSE(mixed[0].has_pos);
+  CHECK(mixed[1].has_pos);
+}
+
+TEST_CASE("scanner workbench: without a map the mark button is disabled",
+          "[ui][scanner]") {
+  qputenv("QT_QPA_PLATFORM", "offscreen");
+  qtTestGuiApp();
+
+  radio::app::ScannerWorkbench workbench;  // 未传地图
+  auto* mark = workbench.findChild<QPushButton*>("markOnMap");
+  REQUIRE(mark != nullptr);
+  CHECK_FALSE(mark->isEnabled());
+}
+
+TEST_CASE("scanner workbench: mark pushes only positioned channels onto the map",
+          "[ui][scanner]") {
+  qputenv("QT_QPA_PLATFORM", "offscreen");
+  qputenv("RADIO_SUITE_APRS_TILES", "off");  // 不依赖外网瓦片
+  qtTestGuiApp();
+
+  radio::app::AprsMapWidget map;
+  radio::app::ScannerWorkbench workbench(nullptr, &map);
+  auto* mark = workbench.findChild<QPushButton*>("markOnMap");
+  auto* channels = workbench.findChild<QPlainTextEdit*>("channels");
+  REQUIRE(mark != nullptr);
+  REQUIRE(channels != nullptr);
+  CHECK(mark->isEnabled());
+
+  // 混合：一条带位置、一条不带；尚无扫描结果 → detected=false
+  channels->setPlainText(
+      "A 99700000 50000\nB 100500000 50000 31.23 121.47");
+  mark->click();
+  const auto& markers = map.scanMarkers();
+  REQUIRE(markers.size() == 1);  // 只有带位置的 B 上了地图
+  CHECK(markers[0].label == QString::fromUtf8("B"));
+  CHECK(markers[0].lat == Catch::Approx(31.23));
+  CHECK(markers[0].lon == Catch::Approx(121.47));
+  CHECK_FALSE(markers[0].detected);
+
+  // 清空信道列表再标 → 标注层清空（不留残影）
+  channels->setPlainText("");
+  mark->click();
+  CHECK(map.scanMarkers().empty());
+}
+
+TEST_CASE("aprs map: scan markers render without touching the station layer",
+          "[ui][scanner]") {
+  qputenv("QT_QPA_PLATFORM", "offscreen");
+  // 本仓既有 kill switch：禁真实瓦片请求，CI 上不依赖外网
+  qputenv("RADIO_SUITE_APRS_TILES", "off");
+  qtTestGuiApp();
+
+  radio::app::AprsMapWidget map;
+  std::vector<radio::app::AprsMapWidget::ScanMarker> in = {
+      {35.0, 139.0, QString::fromUtf8("hit"), true},
+      {36.0, 140.0, QString::fromUtf8("quiet"), false}};
+  map.setScanMarkers(std::move(in));
+  CHECK(map.scanMarkers().size() == 2);
+  // 离屏渲染一遍冒烟：不崩溃即过（drawScanMarkers 在 paintEvent 内）
+  const QPixmap pm = map.grab();
+  CHECK_FALSE(pm.isNull());
 }

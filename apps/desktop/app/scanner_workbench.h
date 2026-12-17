@@ -23,11 +23,18 @@ class QTableWidget;
 
 namespace radio::app {
 
+class AprsMapWidget;
 class IqLiveFeed;
+
+// 信道表解析：每行「名称 中心Hz 带宽Hz [纬度 经度]」，位置可选（十进制度，
+// 越界整行不收——不编造坐标）。公开成自由函数以便离线断言。
+[[nodiscard]] std::vector<radio::dsp::ScanChannel> parseScanChannels(
+    const QString& text);
 
 class ScannerWorkbench : public QDialog {
  public:
-  explicit ScannerWorkbench(QWidget* parent = nullptr);
+  explicit ScannerWorkbench(QWidget* parent = nullptr,
+                            AprsMapWidget* map = nullptr);
   ~ScannerWorkbench() override;
 
   [[nodiscard]] const ScanHopPolicy& hopPolicy() const { return hop_; }
@@ -35,6 +42,7 @@ class ScannerWorkbench : public QDialog {
  private:
   void browse();
   void scan();
+  void markOnMap();
   void setLive(bool on);
   // 文件与实时共用同一条分析路径：喂一段 cf32 + 其采样率/中心频率即可
   void runScan(const std::vector<std::complex<float>>& samples, double sample_rate,
@@ -57,6 +65,8 @@ class ScannerWorkbench : public QDialog {
   std::unique_ptr<IqLiveFeed> feed_;
   ScanHopPolicy hop_;
   std::vector<radio::dsp::ScanResult> last_results_;  // 本轮判定依据，供跳频复用
+  AprsMapWidget* map_ = nullptr;  // 主窗 APRS 地图（可空：无地图则不标注）
+  QPushButton* mark_button_ = nullptr;
 };
 
 }  // namespace radio::app

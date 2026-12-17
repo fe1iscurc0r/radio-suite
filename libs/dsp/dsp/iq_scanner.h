@@ -14,6 +14,11 @@ struct ScanChannel {
   std::string name;
   uint64_t center_hz = 0;
   double bandwidth_hz = 0.0;
+  // 可选地理坐标（十进制度）：WO-276 P5「APRS 地图复用」——带位置的信道
+  // 才能在地图上标注；不带位置如实跳过（不编造坐标）。
+  bool has_pos = false;
+  double lat = 0.0;
+  double lon = 0.0;
 };
 
 struct ScanResult {
