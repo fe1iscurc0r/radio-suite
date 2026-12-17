@@ -44,7 +44,7 @@
 | 可读性层（P1-b） | 已合（#85）：dB 网格/标尺、RBW、色标、时间轴、频率口径、hover 读数 |
 | 同源基准（P1-a） | 已做（`evidence/2026-11-30-onair-baseline/`、`evidence/2026-11-30-iq-ui/`）；差距主要是配色/色标，不是抽稀算法 |
 | 色标（P1-c） | 本批：`apps/desktop/app/waterfall_colormap.h` 移植 OnAir 9 张 stop 表 + Turbo 多项式（§13 并入，NOTICE/licensing-onair.md 登记）；GL 侧改 256×1 LUT 纹理，色标条同源；设置键 `ui/waterfall_map`（默认 classic） |
-| 抽稀/峰保 | 本仓既有「按列区间取 max」与峰保衰减与 OnAir 数量级一致，**未逐 bin 移植**（基准表见证据 NOTES） |
+| 抽稀/峰保 | 窗归一已对齐（2026-12-17）：`libs/dsp/dsp/specwin.h` 移植 OnAir specwin（5 窗 unit-RMS + ENBW 表，§13 并入已登记），`IqSpectrumAnalyzer::setWindowType` 接入；本仓 dBFS 读数口径不变（相干增益归一），344 用例全绿。bin→列抽稀（MainWindow 按列区间取 max）与峰保衰减语义与 OnAir 一致，判定**不再欠逐 bin 移植**；残余：窗型默认 Hann、UI 未开切换入口（按需再加）。OnAir 的 zoomfft/CIC 抽取流水线属大件，仍按 §1 不并 |
 
 ### P2 IQ 源与录制格式（接电视棒的前提）
 

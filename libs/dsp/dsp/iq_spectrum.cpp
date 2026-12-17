@@ -9,9 +9,6 @@
 #include "pocketfft_hdronly.h"
 
 namespace radio::dsp {
-namespace {
-constexpr double kTwoPi = 6.283185307179586476925286766559;
-}
 
 IqSpectrumAnalyzer::IqSpectrumAnalyzer(size_t fft_size, double sample_rate)
     : n_(fft_size), sample_rate_(sample_rate) {
@@ -25,16 +22,24 @@ IqSpectrumAnalyzer::IqSpectrumAnalyzer(size_t fft_size, double sample_rate)
   freqs_hz_.resize(n_);
 
   window_sum_ = 0.0;
-  for (size_t i = 0; i < n_; ++i) {
-    window_[i] = static_cast<float>(
-        0.5 * (1.0 - std::cos(kTwoPi * static_cast<double>(i) /
-                              static_cast<double>(n_))));
-    window_sum_ += window_[i];
-  }
+  rebuildWindowLocked();
   for (size_t k = 0; k < n_; ++k) {
     const auto rel = static_cast<double>(k) - static_cast<double>(n_ / 2);
     freqs_hz_[k] = static_cast<float>(rel * binHz());
   }
+}
+
+void IqSpectrumAnalyzer::setWindowType(int type) {
+  if (type < 0 || type >= specwin::NumTypes) type = specwin::Hann;
+  window_type_ = type;
+  rebuildWindowLocked();
+}
+
+void IqSpectrumAnalyzer::rebuildWindowLocked() {
+  window_.resize(n_);
+  specwin::make(window_type_, window_.data(), static_cast<int>(n_));
+  window_sum_ = 0.0;
+  for (const float w : window_) window_sum_ += static_cast<double>(w);
 }
 
 void IqSpectrumAnalyzer::setAveragingFrames(size_t frames) {
