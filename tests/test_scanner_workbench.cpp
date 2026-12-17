@@ -153,6 +153,7 @@ TEST_CASE("scanner workbench: without a map the mark button is disabled",
 TEST_CASE("scanner workbench: mark pushes only positioned channels onto the map",
           "[ui][scanner]") {
   qputenv("QT_QPA_PLATFORM", "offscreen");
+  qputenv("RADIO_SUITE_APRS_TILES", "off");  // 不依赖外网瓦片
   qtTestGuiApp();
 
   radio::app::AprsMapWidget map;
@@ -183,6 +184,8 @@ TEST_CASE("scanner workbench: mark pushes only positioned channels onto the map"
 TEST_CASE("aprs map: scan markers render without touching the station layer",
           "[ui][scanner]") {
   qputenv("QT_QPA_PLATFORM", "offscreen");
+  // 本仓既有 kill switch：禁真实瓦片请求，CI 上不依赖外网
+  qputenv("RADIO_SUITE_APRS_TILES", "off");
   qtTestGuiApp();
 
   radio::app::AprsMapWidget map;
