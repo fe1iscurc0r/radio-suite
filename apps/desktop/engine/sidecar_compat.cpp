@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-#include "apps/spike/sidecar_compat.h"
+#include "engine/sidecar_compat.h"
 
-namespace radio::spike {
+namespace radio::engine {
 
 namespace {
 
@@ -58,4 +58,4 @@ QString sidecarVersionWarning(const QString& version) {
       .arg(version, baseline);
 }
 
-}  // namespace radio::spike
+}  // namespace radio::engine

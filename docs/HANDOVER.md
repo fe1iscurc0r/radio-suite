@@ -829,6 +829,32 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
   版本达标判定仍交 `apps/spike/sidecar_compat`，本层只如实报版本。判据：`[sidecar]`
   7 用例 39 断言（假 `/healthz` 用 QTcpServer 现搭，CI 无需装 rigplane），全量 **355/355**。
   主程序 UI 集成未接（另一刀）；真机 `rigplane web` 起停留人工验收。
+- **W7.5a 第二刀（2026-12-17，`feat/wo275-sidecar-ui`）**：哨兵 `sidecar_compat.{h,cpp}`
+  从 `apps/spike/` **上移到 `apps/desktop/engine/`**（`radio::spike`→`radio::engine`；
+  出现第二个消费者后基线常量只能有一处真相），spike 改 `target_link_libraries(radio::engine)`、
+  `radio_tests` 改编译路径，行为不变。新增 `app/sidecar_dialog.{h,cpp}` + 主窗状态栏
+  「引擎」按钮：四字段（设置键 `engine/rigplane_python`、`engine/rigplane_args`、
+  `engine/port`、`engine/attach`）+ 启停 + 状态/版本/告警。四条纪律各钉用例：
+  **打开不自动启动**、**attach 档 `program` 强制置空（故绝不回收别人进程）**、
+  **版本不达基线或未上报版本都必须告警**、**关窗即回收不留孤儿**。
+  判据：`[sidecar]` 13 用例 76 断言，全量 **361/361**；spike 目标仍编过（`BUILD_ENGINE_SPIKE=ON`）。
+  取舍：**面板生命周期 = 进程生命周期**（v1）；要"关窗仍在跑"须另设托管位置，
+  别把进程挂在 QDialog 上。
+- **同一刀的两次真发现**（都值得接手人知道）：
+  1. **纯单测全绿 ≠ 能用**：拿本机真 rigplane 3.6.5 跑我们拼的 argv，第一版默认参数
+     直接 `Error: rigctld backend requires --host.` 退出码 1。补齐 `--host/--control-port`
+     后 **12.70s `/healthz` 200、version 3.6.5**。教训：涉及外部 CLI 的拼装，必须真跑一次。
+  2. **桌面测试此前没有设置隔离**：面板存设置 → 同一测试二进制里前序用例把旧默认值
+     落进 HKCU 注册表，后序用例读到脏值随机失败。已加 `RADIO_SUITE_SETTINGS_DIR`
+     （设了就走该目录 ini），测试里 `isolateSettings()`。与 `RADIO_SUITE_APRS_DB`/`RADIO_SUITE_APRS_TILES` 同风格。
+  3. **条件链接块的位置会静默改变结果**（CI Windows 才暴露，本地全绿）：我把
+     `if(TARGET radio::engine) target_link_libraries(radio-suite …)` 插在了
+     `if(TARGET radio::bus)` 块**内部**。本地 Qt 装了 HttpServer 所以 bus 存在、看不出问题；
+     CI Windows 的 Qt 无 `Qt6::HttpServer` → `radio::bus` 不存在 → 整个块被跳过 →
+     engine 也没链上 → `LNK2019: unresolved radio::engine::SidecarLauncher`。
+     **新增可选依赖的 `if(TARGET …)` 一律放顶层，别嵌在别的可选块里。**
+     复现手法（值得记）：`-DCMAKE_DISABLE_FIND_PACKAGE_Qt6HttpServer=ON` 单独开一个 build 目录，
+     就能在本地复刻"无 bus"的 CI 形态（本次 337/337，bus 相关目标自然缺席）。
 - **CI 挂死教训（#97）**：新增地图用例触发真实 OSM 瓦片请求，把 Windows 的 Test 步骤
   挂死 55 分钟（同仓其它 run 正常，故不是 runner 抖动）。正解是用本仓既有
   `RADIO_SUITE_APRS_TILES=off` kill switch；**测试一律不许碰外网**。

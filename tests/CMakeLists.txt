@@ -46,8 +46,8 @@ add_executable(radio_tests
   # 纯数学，不碰控件：放这里而不是 radio_ui_tests，gui=OFF 的 CI 腿才跑得到
   test_waterfall_axis.cpp
   "${CMAKE_SOURCE_DIR}/apps/spike/scope_wire.cpp"
-  # W7.5 版本哨兵：纯函数，连 sidecar 都不需要，故可进 radio_tests
-  "${CMAKE_SOURCE_DIR}/apps/spike/sidecar_compat.cpp")
+  # W7.5 版本哨兵：纯函数，连 sidecar 都不需要，故可进 radio_tests（W7.5a 已上移 engine 层）
+  "${CMAKE_SOURCE_DIR}/apps/desktop/engine/sidecar_compat.cpp")
 
 set_target_properties(radio_tests PROPERTIES AUTOMOC ON)
 
@@ -245,6 +245,9 @@ if(BUILD_GUI AND TARGET radio::ui_common)
     test_scanner_workbench.cpp
     # W7.5a：rigplane sidecar 生命周期（假 /healthz 用 QTcpServer 现搭）
     test_sidecar_engine.cpp
+    # W7.5a 第二刀：主面板纪律（不自动启动 / attach 不回收 / 版本告警不静默）
+    test_sidecar_dialog.cpp
+    "${CMAKE_SOURCE_DIR}/apps/desktop/app/sidecar_dialog.cpp"
     # P4/P5 实时化的取数核（dt 注入，纯离线可复跑）
     test_iq_live_feed.cpp
     test_frequency_keypad.cpp

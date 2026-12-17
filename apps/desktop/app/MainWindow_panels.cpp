@@ -14,6 +14,7 @@
 #include "app/network_audio.h"
 #include "app/self_check_dialog.h"
 #include "app/set_mode_dialog.h"
+#include "app/sidecar_dialog.h"
 #include "app/signal_workbench.h"
 #include "app/sstv_dialog.h"
 #include "app/satellite_panel.h"
@@ -200,6 +201,15 @@ void MainWindow::buildDesktopUi() {
     dlg.exec();
   });
   status_row->addWidget(scanner_button_);
+  auto* sidecar_button_ = new QPushButton("引擎", central);
+  sidecar_button_->setObjectName("sidecarButton");
+  sidecar_button_->setToolTip(
+      "rigplane sidecar 起停与健康探测（关闭本面板即回收它拉起的进程）");
+  connect(sidecar_button_, &QPushButton::clicked, this, [this] {
+    radio::app::SidecarDialog dlg(this);
+    dlg.exec();
+  });
+  status_row->addWidget(sidecar_button_);
   status_row->addStretch(1);
   root->addLayout(status_row);
 

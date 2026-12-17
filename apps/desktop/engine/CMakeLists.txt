@@ -9,6 +9,7 @@ endif()
 
 add_library(radio_engine STATIC
   sidecar_plan.cpp
+  sidecar_compat.cpp
   sidecar_launcher.cpp)
 
 add_library(radio::engine ALIAS radio_engine)
