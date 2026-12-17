@@ -815,6 +815,11 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
   满幅复指数仍 0 dB，防止 UI 量程连锁变动）。flat-top 半 bin 扇贝下幅度 ±0.05 dB 金标准。
   bin→列抽稀与峰保语义已确认一致，P1 判定不再欠逐 bin 移植；zoomfft/CIC 大件不并。
   教训：`using X;` 不能指命名空间（C2873），测试里用 `namespace sw = ...` 别名并放文件作用域。
+- **P5 APRS 地图复用（2026-12-17，同分支）**：信道行可选尾部「纬度 经度」
+  （越界整行不收）；扫描器「在地图上标注」按钮 → `AprsMapWidget::ScanMarker`
+  标注层（命中橙环/未命中灰虚线环，独立于台站层）；无地图时按钮禁用不装能。
+  `radio_ui_tests` 因此补链 `aprs_map.cpp` + `radio::aprs_db`（又是"测试目标必须
+  同编生产文件"那条坑）。判据：`[ui][scanner]` +4 用例，全量 **348/348**。
   判据 `[hop]` 7 用例 37 断言；全量 **340/340**。
 - **新踩的坑（已记进 WO-276 §2b 与本段）**：一个测试二进制里多个 TU 各写
   `static QApplication app(...)`，随机顺序下会建第二个 QApplication → `0xc0000409`

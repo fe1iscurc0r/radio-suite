@@ -62,6 +62,7 @@ class AprsPanel : public QWidget {
 
   bool isConnected() const;
   QString loginCall() const { return login_call_; }
+  AprsMapWidget* mapWidget() { return map_; }  // 扫描器标注层入口（WO-276 P5）
   bool rfConnected() const;
   int unread() const { return messages_.unread(); }
 
