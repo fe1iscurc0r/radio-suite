@@ -209,6 +209,50 @@ unselected 与 split 改为可选，未答/被拒的可选读不再阻塞启动�
 
 - [ ] 回帖 `#4352`（正文草稿已成，**非本仓 issue 评论，按 WO-275 §0.4/§10.7 另纸批准**；
       上游已要求先按住 PR，故只回复测结论、不提 PR）。
+
+### 回帖终稿（2026-12-17 刷新，待批准发送）
+
+新增两条本 lane 收尾时挖到的硬证据：形态 (c) 安全网也已落地（响亮失败
+`reason=critical_path_unanswered` + 退出码 1，不再无限挂起）；65→67 字段数
+对回归断言的版本敏感性提醒。
+
+```markdown
+Verified on **3.6.5** — resolved, and holding as resolved on our side too.
+Same harness, same interpreter (Python 3.13.2, Windows 11), same backend both
+runs; the only variable is the rigplane version.
+
+- **3.0.0b20**: 65 fields outstanding → after the 10 s non-critical lapse exactly
+  `global.tx_state.split`, `receiver.main.unselected.freq_mode.freq_hz`,
+  `receiver.main.unselected.freq_mode.mode` remain, repeating every 5 s;
+  `/healthz` refused for the full 60 s (exit 2 on our harness).
+- **3.6.5**: 67 fields outstanding → `initial state acquisition complete`, then
+  `web server listening`; first `/healthz` **200 at ~12.6 s** (two independent
+  runs: 12.57 s / 13.07 s; exit 0). Cross-checked with your own
+  `tests/fake_rigctld.py` (main @ `743564ce`) as the backend — same outcome
+  (opens at 12.68 s), so it isn't an artifact of our mock.
+
+Reading the installed 3.6.5 tree confirms the shape you landed on is our
+"suggestion (b)": `core/state_pipeline_contracts.py` `startup_critical_path()`
+is now slot-aware (MOR-5291) and `_STARTUP_CRITICAL_TX_STATE_NAMES` is empty
+(MOR-4456), so an `unselected` freq/mode read no longer gates startup.
+
+Two things worth flagging:
+
+1. The (c) safety net appears to be in as well: with the LAN backend pointed at
+   a simulator that doesn't answer the active-frequency read, 3.6.5 fails
+   loudly instead of hanging — `web startup aborted: ... [reason=critical_path_unanswered]`,
+   exit code 1. Much better failure mode than the b20 behaviour this issue was
+   filed against.
+2. The outstanding-field count moved **65 → 67** between b20 and 3.6.5
+   (`receiver.main.operator_controls.repeater_offset_hz`,
+   `receiver.main.operator_toggles.dcd` — declared in the profile, supplied as
+   unknown by the rigctld backend). If you add the harness as a regression
+   test, an assertion pinned to that number is version-dependent.
+
+As you asked, no PR for now. If a test-only PR (fake rigctld + startup
+assertion) becomes useful once you've confirmed nothing else is outstanding,
+say the word.
+```
 - [ ] `WO-275 §13`「rigplane sidecar 不切正式版」该行前提解除，改判见 roadmap。
 
 ### `#4340` 边界提案的上游裁决（同批，2026-12-15T02:13:37Z，comment id `7720850958`）
