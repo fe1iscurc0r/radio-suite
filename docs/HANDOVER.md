@@ -809,7 +809,7 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
   **成功才改 center 口径**）+ 扫描器 UI「自动跳频 / 驻留 ms」。规则：带内取 SNR 最高者
   驻留、**驻留期内不抖**（别处冒出更强信号也不换，到期才重判）、无占用按预设顺序轮询并回绕、
   全带外则明说无目标。UI 在源不支持重调时标题写「未跳频」，不许假装调过。
-- **P1 specwin 对齐（2026-12-17，`feat/wo276-specwin`）**：`libs/dsp/dsp/specwin.h`
+- **P1 specwin 对齐 + P5 地图复用（2026-12-17，PR #97，merge `6df9b87`）**：`libs/dsp/dsp/specwin.h`
   移植 OnAir specwin（5 窗 unit-RMS + ENBW 表，上游 `d751df2`，NOTICE/licensing 登记）；
   `IqSpectrumAnalyzer::setWindowType()` 接入——**窗型换、读数口径不变**（相干增益 dBFS，
   满幅复指数仍 0 dB，防止 UI 量程连锁变动）。flat-top 半 bin 扇贝下幅度 ±0.05 dB 金标准。
