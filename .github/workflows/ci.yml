@@ -52,6 +52,8 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.*'
+          # W7.5a 第三刀：engine 层的 sidecar WS 通路需要 WebSockets（默认不装 addon）
+          modules: qtwebsockets
           cache: true
 
       - name: Install Qt (macOS)

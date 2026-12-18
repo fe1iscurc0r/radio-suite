@@ -869,6 +869,10 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
      `SidecarClient::connectTo` 因此加 `http_port` 覆盖参数（默认同端口）。
      第一版拿 WS 端口发 HTTP，请求打进了 QWebSocketServer 里石沉大海，
      症状是"回包永远不来"，差点误判成 QNAM 环境问题。
+  4. **CI 两级 Qt 差异要记全**：apt Qt 6.4.2 缺 `QWebSocket::errorOccurred`（6.5 才有，
+     已按 `QT_VERSION` 分支）；install-qt-action 默认**不装 addon 模块**，`qtwebsockets`
+     要显式 `modules:`——此前没人发现是因为 spike（唯一 WebSockets 消费者）默认不编，
+     CI 一直没碰它。**给 CI 加新 Qt 模块依赖时先看 install-qt 的 modules 参数**。
 - **CI 挂死教训（#97）**：新增地图用例触发真实 OSM 瓦片请求，把 Windows 的 Test 步骤
   挂死 55 分钟（同仓其它 run 正常，故不是 runner 抖动）。正解是用本仓既有
   `RADIO_SUITE_APRS_TILES=off` kill switch；**测试一律不许碰外网**。
