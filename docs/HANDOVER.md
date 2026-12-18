@@ -855,6 +855,24 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
      **新增可选依赖的 `if(TARGET …)` 一律放顶层，别嵌在别的可选块里。**
      复现手法（值得记）：`-DCMAKE_DISABLE_FIND_PACKAGE_Qt6HttpServer=ON` 单独开一个 build 目录，
      就能在本地复刻"无 bus"的 CI 形态（本次 337/337，bus 相关目标自然缺席）。
+- **W7.5a 第三刀：数据通路（2026-12-17，`feat/wo275-sidecar-data-path`）**：
+  `engine/sidecar_client.{h,cpp}`（WS 命令信封 + REST 快照，纯函数解析全部单测）+
+  面板「数据通路」段（连接/断开、频率/模式/PTT 快照回显、PTT 断通路先放手）。
+  三个新踩的坑（都值得记）：
+  1. **Qt 头不能 include 进自己的 namespace**——我一度把 `<QWebSocket>` 写进
+     `namespace radio::engine {` 内，报出 `radio::engine::QHttpHeadersPrivate`
+     这类鬼错误（Qt 内部类型被拽进我们的 ns）。
+  2. **假 HTTP 服务不能抢着断连**：写完就 `disconnectFromHost` 会被 QNAM 记成
+     `RemoteHostClosedError`；发 `Connection: close` 却不断连则 QNAM 等服务端关
+     直到超时。正解：不带 close 头也不主动断，QNAM 收满 Content-Length 自己收尾。
+  3. **假 sidecar 的 WS 和 HTTP 是两个端口**，而真 sidecar 同端口——
+     `SidecarClient::connectTo` 因此加 `http_port` 覆盖参数（默认同端口）。
+     第一版拿 WS 端口发 HTTP，请求打进了 QWebSocketServer 里石沉大海，
+     症状是"回包永远不来"，差点误判成 QNAM 环境问题。
+  4. **CI 两级 Qt 差异要记全**：apt Qt 6.4.2 缺 `QWebSocket::errorOccurred`（6.5 才有，
+     已按 `QT_VERSION` 分支）；install-qt-action 默认**不装 addon 模块**，`qtwebsockets`
+     要显式 `modules:`——此前没人发现是因为 spike（唯一 WebSockets 消费者）默认不编，
+     CI 一直没碰它。**给 CI 加新 Qt 模块依赖时先看 install-qt 的 modules 参数**。
 - **CI 挂死教训（#97）**：新增地图用例触发真实 OSM 瓦片请求，把 Windows 的 Test 步骤
   挂死 55 分钟（同仓其它 run 正常，故不是 runner 抖动）。正解是用本仓既有
   `RADIO_SUITE_APRS_TILES=off` kill switch；**测试一律不许碰外网**。

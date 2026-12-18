@@ -13,6 +13,7 @@
 
 #include <memory>
 
+#include "engine/sidecar_client.h"
 #include "engine/sidecar_launcher.h"
 
 class QCheckBox;
@@ -20,6 +21,7 @@ class QLabel;
 class QLineEdit;
 class QPushButton;
 class QSpinBox;
+class QDoubleSpinBox;
 
 namespace radio::app {
 
@@ -36,6 +38,8 @@ class SidecarDialog : public QDialog {
 
   // 供测试驱动：不碰真实 rigplane，端口由调用方给假 /healthz 服务
   radio::engine::SidecarLauncher& launcher() { return *launcher_; }
+  // 数据通路（第三刀）：Ready 之后才能连；与 launcher 共用同一 host/port 口径
+  radio::engine::SidecarClient& client() { return *client_; }
   void applyFieldsForTest();
 
  private:
@@ -44,6 +48,15 @@ class SidecarDialog : public QDialog {
   void onStart();
   void onStop();
   void onStateChanged(radio::engine::SidecarLauncher::State state, const QString& detail);
+  void onDataConnect();
+  void onDataDisconnect();
+  void onHello(QString version, int proto, int caps);
+  void onCommandReply(QString id, bool ok, QString status, QJsonObject result);
+  void onStateFetched(radio::engine::SidecarStateSnapshot s);
+  void onLinkClosed(QString reason);
+  void applyFreq();
+  void applyPtt(bool on);
+  void refreshState();
   void closeEvent(QCloseEvent* event) override;
 
   QLineEdit* program_ = nullptr;
@@ -56,6 +69,16 @@ class SidecarDialog : public QDialog {
   QLabel* version_label_ = nullptr;
   QLabel* warn_label_ = nullptr;
   std::unique_ptr<radio::engine::SidecarLauncher> launcher_;
+
+  // 数据通路段
+  QPushButton* path_button_ = nullptr;      // 连接/断开数据通路（WS）
+  QLabel* path_label_ = nullptr;            // 通路状态一行
+  QLabel* live_label_ = nullptr;            // 当前 频率/模式/PTT（来自快照）
+  QDoubleSpinBox* freq_mhz_ = nullptr;      // 想设的频率
+  QPushButton* freq_apply_ = nullptr;
+  QPushButton* ptt_button_ = nullptr;
+  std::unique_ptr<radio::engine::SidecarClient> client_;
+  bool ptt_on_ = false;
 };
 
 }  // namespace radio::app

@@ -595,6 +595,8 @@ ctest --test-dir build -R "sgp4|satellite|tle check" --output-on-failure   # 10 
 | | **✅ 测试隔离（同日）**：`appSettings()` 加 `RADIO_SUITE_SETTINGS_DIR` 覆盖（设了就写该目录 ini，不碰 HKCU 注册表）。起因：面板存设置，同一测试二进制里前一用例点过「启动」把旧默认值落盘，后一用例读到被污染的值——**桌面测试此前没有设置隔离手段**，属通用坑 | 与 `RADIO_SUITE_APRS_DB`/`RADIO_SUITE_APRS_TILES` 同风格 |
 | | **⚠️ CI 才抓到的链接坑（同日修）**：`if(TARGET radio::engine) target_link_libraries(radio-suite …)` 被我嵌进了 `if(TARGET radio::bus)` 块内。本地 Qt 装了 HttpServer 所以 bus 存在、全绿无感；CI Windows 的 Qt 无 `Qt6::HttpServer` → bus 不存在 → engine 连带没链上 → `LNK2019: radio::engine::SidecarLauncher`。已移到顶层，并新增本地复现口径：`-DCMAKE_DISABLE_FIND_PACKAGE_Qt6HttpServer=ON` 单开 build 目录跑全量（本次 **337/337**，bus 目标按预期缺席）| 规矩：**可选依赖的 `if(TARGET …)` 只放顶层** |
 
+| | **✅ 第三刀数据通路（2026-12-17）**：`apps/desktop/engine/sidecar_client.{h,cpp}`——按 #4340 裁决「只走 rigplane 既有 command path」：命令走 WS `/api/v1/ws` 信封 `{"type":"cmd","id","name","params"}`（响应 `{"ok","status","result","id"}` 按 id 关联，W7.3 实测 command_lifecycle 不推）；状态读 REST `/api/v1/state` **快照**（WS 的 state_update 是 delta 编码，v1 不啃 delta；键路径真 3.6.5+mock 实测 `main.freqHz`/`main.mode`/`ptt`）。命令表实测（`web/handlers/control.py:839` `_COMMANDS`）：`set_freq` 参数名 `freq`、`set_mode` 参数名 `mode`(字符串)、`ptt` 参数名 `state`。面板加「数据通路」段：连接/断开、当前 频率/模式/PTT（快照回显，**按钮状态跟快照对齐不自以为是**）、频率应用、PTT  toggle；**断通路前先放手 PTT**；命令回执可见（被拒显示 status+error 不吞）。判据：`[sidecar]` 19 用例 120 断言（含假 sidecar 用 QWebSocketServer+QTcpServer 现搭的 hello→快照→set_freq→回执关联→PTT 全链路、快照缺键逐个说清缺哪个、nak/id 不符可区分），全量 **367/367** | 残余：真机带电台的数据通路（无硬件，按老规矩挂账）；`send_civ` 通道存在但按 #4340 纪律不用于会话语义 |
+
 ### 17.4 未验项（诚实口径）
 
 - 指标 1/2（频谱、音频）本 lane **一律不验**，缺 LAN 后端可连的电台；不得因
