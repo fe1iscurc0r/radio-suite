@@ -91,10 +91,19 @@ SidecarClient::SidecarClient(QObject* parent) : QObject(parent) {
   connect(&ws_, &QWebSocket::disconnected, this, [this]() {
     emit linkClosed(QStringLiteral("WebSocket 已断开：%1").arg(ws_.errorString()));
   });
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
   connect(&ws_, &QWebSocket::errorOccurred, this, [this](QAbstractSocket::SocketError) {
     if (!ws_.isValid())
       emit linkClosed(QStringLiteral("WebSocket 错误：%1").arg(ws_.errorString()));
   });
+#else
+  // Qt 6.4（apt noble）：errorOccurred 尚未引入，用旧 error 信号（等价语义）
+  connect(&ws_, QOverload<QAbstractSocket::SocketError>::of(&QWebSocket::error), this,
+          [this](QAbstractSocket::SocketError) {
+            if (!ws_.isValid())
+              emit linkClosed(QStringLiteral("WebSocket 错误：%1").arg(ws_.errorString()));
+          });
+#endif
 }
 
 void SidecarClient::connectTo(const QString& host, quint16 port, quint16 http_port) {
