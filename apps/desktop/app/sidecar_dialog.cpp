@@ -4,6 +4,7 @@
 
 #include <QCheckBox>
 #include <QCloseEvent>
+#include <QDoubleSpinBox>
 #include <QFormLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -97,11 +98,60 @@ SidecarDialog::SidecarDialog(QWidget* parent) : QDialog(parent) {
   root->addWidget(version_label_);
   root->addWidget(warn_label_);
 
+  // ---- 数据通路（第三刀）：sidecar Ready 之后才能连；命令走 WS 既有 command
+  // path，状态读 REST 快照。PTT 键发射要显式二次确认位（按住说话语义 v1 不做）。
+  auto* sep = new QLabel(QStringLiteral("── 数据通路 ──"), this);
+  root->addWidget(sep);
+  path_button_ = new QPushButton(QStringLiteral("连接数据通路"), this);
+  path_button_->setObjectName(QStringLiteral("pathConnect"));
+  path_button_->setEnabled(false);  // sidecar 没就绪就没有可连的通路
+  path_label_ = new QLabel(QStringLiteral("未连接"), this);
+  path_label_->setObjectName(QStringLiteral("pathState"));
+  live_label_ = new QLabel(QStringLiteral("—"), this);
+  live_label_->setObjectName(QStringLiteral("live"));
+  freq_mhz_ = new QDoubleSpinBox(this);
+  freq_mhz_->setObjectName(QStringLiteral("freqMhz"));
+  freq_mhz_->setRange(0.03, 500.0);
+  freq_mhz_->setDecimals(6);
+  freq_mhz_->setSuffix(QStringLiteral(" MHz"));
+  freq_apply_ = new QPushButton(QStringLiteral("应用频率"), this);
+  freq_apply_->setObjectName(QStringLiteral("freqApply"));
+  freq_apply_->setEnabled(false);
+  ptt_button_ = new QPushButton(QStringLiteral("PTT"), this);
+  ptt_button_->setObjectName(QStringLiteral("pttToggle"));
+  ptt_button_->setEnabled(false);
+  ptt_button_->setCheckable(true);
+  auto* freq_row = new QHBoxLayout();
+  freq_row->addWidget(freq_mhz_, 1);
+  freq_row->addWidget(freq_apply_);
+  freq_row->addWidget(ptt_button_);
+  root->addWidget(path_button_);
+  root->addWidget(path_label_);
+  root->addWidget(live_label_);
+  root->addLayout(freq_row);
+
   launcher_ = std::make_unique<radio::engine::SidecarLauncher>(this);
   connect(launcher_.get(), &radio::engine::SidecarLauncher::stateChanged,
           this, &SidecarDialog::onStateChanged);
   connect(start_button_, &QPushButton::clicked, this, &SidecarDialog::onStart);
   connect(stop_button_, &QPushButton::clicked, this, &SidecarDialog::onStop);
+  connect(path_button_, &QPushButton::clicked, this, [this]() {
+    if (client_->isConnected()) onDataDisconnect();
+    else onDataConnect();
+  });
+  connect(freq_apply_, &QPushButton::clicked, this, &SidecarDialog::applyFreq);
+  connect(ptt_button_, &QPushButton::clicked, this,
+          [this]() { applyPtt(ptt_button_->isChecked()); });
+
+  client_ = std::make_unique<radio::engine::SidecarClient>(this);
+  connect(client_.get(), &radio::engine::SidecarClient::helloReceived,
+          this, &SidecarDialog::onHello);
+  connect(client_.get(), &radio::engine::SidecarClient::commandReply,
+          this, &SidecarDialog::onCommandReply);
+  connect(client_.get(), &radio::engine::SidecarClient::stateFetched,
+          this, &SidecarDialog::onStateFetched);
+  connect(client_.get(), &radio::engine::SidecarClient::linkClosed,
+          this, &SidecarDialog::onLinkClosed);
   connect(attach_, &QCheckBox::toggled, this, [this](bool on) {
     program_->setEnabled(!on);
     base_args_->setEnabled(!on);
@@ -152,9 +202,11 @@ void SidecarDialog::onStart() {
 }
 
 void SidecarDialog::onStop() {
+  if (client_ && client_->isConnected()) onDataDisconnect();
   launcher_->stop();
   start_button_->setEnabled(true);
   stop_button_->setEnabled(false);
+  path_button_->setEnabled(false);
 }
 
 void SidecarDialog::onStateChanged(radio::engine::SidecarLauncher::State state,
@@ -172,14 +224,103 @@ void SidecarDialog::onStateChanged(radio::engine::SidecarLauncher::State state,
     warn_label_->setText(warn);
     start_button_->setEnabled(false);
     stop_button_->setEnabled(true);
+    path_button_->setEnabled(true);  // 有健康的 sidecar 才有可连的通路
   } else if (state == St::Failed || state == St::Idle) {
     start_button_->setEnabled(state == St::Idle);
     stop_button_->setEnabled(false);
+    // 引擎没了，通路自然断：如实降级，不假装还能发命令
+    if (client_ && client_->isConnected()) onDataDisconnect();
+    path_button_->setEnabled(false);
   }
 }
 
+// ---- 数据通路（第三刀）--------------------------------------------------
+
+void SidecarDialog::onDataConnect() {
+  // 与 launcher 同一 host/port 口径，不另设一套设置键
+  client_->connectTo(launcher_->spec().host, launcher_->spec().port);
+  path_label_->setText(QStringLiteral("连接中…"));
+  path_button_->setText(QStringLiteral("断开数据通路"));
+}
+
+void SidecarDialog::onDataDisconnect() {
+  if (ptt_on_) {
+    // 断通路前先放手：命令通路都要没了还压着 PTT 是危险的
+    ptt_on_ = false;
+    ptt_button_->setChecked(false);
+  }
+  client_->disconnectFromSidecar();
+  path_label_->setText(QStringLiteral("未连接"));
+  path_button_->setText(QStringLiteral("连接数据通路"));
+  freq_apply_->setEnabled(false);
+  ptt_button_->setEnabled(false);
+}
+
+void SidecarDialog::onHello(QString version, int proto, int caps) {
+  path_label_->setText(QStringLiteral("通路已连：sidecar %1（proto %2，%3 项能力）")
+                           .arg(version)
+                           .arg(proto)
+                           .arg(caps));
+  freq_apply_->setEnabled(true);
+  ptt_button_->setEnabled(true);
+  refreshState();
+}
+
+void SidecarDialog::onCommandReply(QString id, bool ok, QString status,
+                                   QJsonObject result) {
+  // 命令回执必须可见：nak / 拒绝不能吞
+  if (ok) {
+    refreshState();  // 下发成功 → 拉快照回显真实状态
+  } else {
+    path_label_->setText(QStringLiteral("命令被拒（id=%1 status=%2 %3）")
+                             .arg(id, status,
+                                  result.value(QStringLiteral("error")).toString()));
+  }
+}
+
+void SidecarDialog::onStateFetched(radio::engine::SidecarStateSnapshot s) {
+  if (!s.ok) {
+    live_label_->setText(QStringLiteral("快照不可用：%1").arg(s.reason));
+    return;
+  }
+  live_label_->setText(QStringLiteral("%1  %2  PTT %3")
+                           .arg(QString::number(s.freq_hz / 1e6, 'f', 6))
+                           .arg(s.mode)
+                           .arg(s.ptt ? QStringLiteral("ON") : QStringLiteral("off")));
+  // 快照是真相：本地按钮状态跟它对齐，别自以为是
+  if (ptt_on_ != s.ptt) {
+    ptt_on_ = s.ptt;
+    ptt_button_->setChecked(s.ptt);
+  }
+  freq_mhz_->setValue(s.freq_hz / 1e6);
+}
+
+void SidecarDialog::onLinkClosed(QString reason) {
+  path_label_->setText(QStringLiteral("通路断开：%1").arg(reason));
+  path_button_->setText(QStringLiteral("连接数据通路"));
+  freq_apply_->setEnabled(false);
+  ptt_button_->setEnabled(false);
+  if (ptt_on_) {
+    ptt_on_ = false;
+    ptt_button_->setChecked(false);
+  }
+}
+
+void SidecarDialog::applyFreq() {
+  client_->setFreqHz(static_cast<quint64>(freq_mhz_->value() * 1e6));
+}
+
+void SidecarDialog::applyPtt(bool on) {
+  ptt_on_ = on;
+  client_->setPtt(on);
+  // 发送后不本地改显示——等快照回来对齐，别在"以为"和"真实"之间二选一
+}
+
+void SidecarDialog::refreshState() { client_->fetchState(); }
+
 void SidecarDialog::closeEvent(QCloseEvent* event) {
   saveSettings();
+  if (client_ && client_->isConnected()) onDataDisconnect();
   if (launcher_ && launcher_->ownsProcess()) {
     launcher_->stop();  // 关窗即回收：不留孤儿进程
     start_button_->setEnabled(true);

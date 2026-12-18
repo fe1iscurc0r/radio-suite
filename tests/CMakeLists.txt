@@ -245,6 +245,8 @@ if(BUILD_GUI AND TARGET radio::ui_common)
     test_scanner_workbench.cpp
     # W7.5a：rigplane sidecar 生命周期（假 /healthz 用 QTcpServer 现搭）
     test_sidecar_engine.cpp
+    # W7.5a 第三刀：数据通路（假 sidecar 用 QWebSocketServer + QTcpServer 现搭）
+    test_sidecar_client.cpp
     # W7.5a 第二刀：主面板纪律（不自动启动 / attach 不回收 / 版本告警不静默）
     test_sidecar_dialog.cpp
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/sidecar_dialog.cpp"
