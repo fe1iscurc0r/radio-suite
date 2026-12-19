@@ -173,9 +173,9 @@ void MainWindow::buildAndroidUi() {
     pages_->addWidget(wrapScroll(page));
   }
 
-  // 4) 面板：独立工作台入口，3 列网格（比桌面竖列矮一半）
+  // 4) 面板：独立工作台入口，3 列网格
   {
-    auto* page = new QWidget(pages_);
+    auto* page = new QWidget;  // 套滚动容器，不能是 pages_ 的直接子
     auto* grid = new QGridLayout(page);
     grid->setContentsMargins(0, 0, 0, 0);
     grid->setSpacing(6);
@@ -183,10 +183,12 @@ void MainWindow::buildAndroidUi() {
     for (size_t i = 0; i < big.size(); ++i)
       grid->addWidget(big[i], static_cast<int>(i / 3),
                       static_cast<int>(i % 3));
-    // 拉伸行必须落在最后一个按钮的下一行：10 个键占满 0..3 行，
-    // 再钉在 3 行会把最后一个键拉成整屏高。
+    // 拉伸行必须落在最后一个按钮的下一行：否则最后一个键被拉成整屏高。
     grid->setRowStretch((static_cast<int>(big.size()) + 2) / 3, 1);
-    pages_->addWidget(page);
+    // 这里**必须**走 wrapScroll：入口数已从 10 涨到 13+（无 WS 套件少一个），
+    // 3 列就是 5 行，而 C1 真机实测可用区只有 843x376dp。不套滚动 = 最后几行
+    // 直接被裁掉，正是 §9.11 C1「按键被裁」原始症状复发。其余四页早就套了。
+    pages_->addWidget(wrapScroll(page));
   }
 
   // 5) 日志：HamLog 最近 QSO + 记 QSO / ADIF

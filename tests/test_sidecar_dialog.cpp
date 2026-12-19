@@ -89,16 +89,24 @@ SidecarDialog* makeAttachDialog(SidecarDialog& dlg, quint16 port) {
 TEST_CASE("sidecar spec from fields: attach forces empty program and trims args",
           "[ui][sidecar]") {
   const auto spawned = radio::app::sidecarSpecFromFields(
-      "  D:/venv/python.exe  ", "-m rigplane  --backend rigctld", 8490, false);
+      "  D:/venv/python.exe  ", "-m rigplane  --backend rigctld", "127.0.0.1", 8490,
+      false);
   CHECK(spawned.program == "D:/venv/python.exe");
   CHECK(spawned.base_args == QStringList({"-m", "rigplane", "--backend", "rigctld"}));
   CHECK(spawned.port == 8490);
+  CHECK(spawned.host == "127.0.0.1");
 
   // attach 档：program 必须空——这是"不回收别人进程"的唯一口径来源
   const auto attached = radio::app::sidecarSpecFromFields(
-      "D:/venv/python.exe", "-m rigplane", 18490, true);
+      "D:/venv/python.exe", "-m rigplane", "192.168.1.23", 18490, true);
   CHECK(attached.program.isEmpty());
   CHECK(attached.port == 18490);
+  // 手机端只能连局域网里另一台机器上的 rigplane，host 必须原样带过去
+  CHECK(attached.host == "192.168.1.23");
+
+  // 空白 host 回落本机：空串会让 URL 变成 http://:8490，探活失败且原因难查
+  CHECK(radio::app::sidecarSpecFromFields("py", "-m rigplane", "   ", 8490, true)
+            .host == "127.0.0.1");
 }
 
 TEST_CASE("sidecar dialog: default args carry rigctld host and control port",
