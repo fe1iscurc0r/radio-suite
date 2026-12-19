@@ -297,10 +297,10 @@ if(BUILD_GUI AND TARGET radio::ui_common)
     target_link_libraries(radio_ui_tests PRIVATE radio::engine)
   endif()
   # 数据通路用例依赖 QWebSocketServer（假 sidecar），只在有 qtwebsockets 的套件里编。
-  # 说明（实测核对过）：Android 构建本身是 BUILD_GUI=OFF，而本目标整体在
-  # `if(BUILD_GUI AND TARGET radio::ui_common)` 内，所以 Android 树里**根本不生成**
-  # radio_ui_tests——这条守卫不是为了修 Android，而是为任意「有 GUI 但无 websockets」
-  # 的套件兜底（与 engine 层的分层可选同口径）。
+  # 与 engine 层的分层可选同口径。注意本目标整体在 `if(BUILD_GUI AND TARGET
+  # radio::ui_common)` 内，而 Android 配置是 `-DBUILD_GUI=ON -DRADIO_SUITE_BUILD_TESTS=OFF`
+  # （测试在 Android 上直接关掉，Catch2 编不过），所以这条守卫**不是**为了修 Android 构建，
+  # 而是给「有 GUI 但套件缺 websockets」的形态兜底。
   find_package(Qt6 QUIET COMPONENTS WebSockets)
   if(TARGET Qt6::WebSockets AND TARGET radio::engine)
     target_sources(radio_ui_tests PRIVATE test_sidecar_client.cpp)

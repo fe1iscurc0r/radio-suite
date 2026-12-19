@@ -904,8 +904,18 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
   4. 顺带核实并**纠正了我自己的一个误报**：`sat_big_btn_`（L532）创建+connect 却
      从不进 `return`/布局，我最初判为"卫星入口在手机上不可达"——**错**，卫星有独立
      页签（`pages_` 第 6 页）可达；它是死代码残留而非入口缺失。本轮不夹带无关清理，
-     记为挂账（未 show 的隐藏子 widget，无害）。
-  验证矩阵（三形态，本地实测）：
+      记为挂账（未 show 的隐藏子 widget，无害）。
+   5. 本轮我自己另外犯的**两个操作错**（都靠"动手后回看证据"才抓住，别重复）：
+      - **注释里写死没核实的构建参数**：我先在 `tests/CMakeLists.txt` 断言"Android 是
+        `BUILD_GUI=OFF`，`radio_ui_tests` 不进 Android 树"，实际脚本里是
+        `-DBUILD_GUI=ON -DRADIO_SUITE_BUILD_TESTS=OFF`（测试被显式关掉，因为 Catch2
+        在 Android 编不过）——结论碰巧对（该目标不在 Android 树），**理由是编的**。
+        写注释引用构建参数前先 `Select-String` 一遍真参数。
+      - **`Remove-Item build -Recurse` 误删被跟踪脚本**：为重做桌面配置直接删目录，
+        而 `build/` 里跟踪着 `android_configure.bat`/`android_build.bat`（更早我找不到
+        `qa_ui_invariants.ps1` 也是这个原因，还被误判成"脚本不存在"）。已 `git checkout`
+        恢复。删目录前先看 `git status`，跟踪文件在里头就该走恢复而不是删。
+   验证矩阵（三形态，本地实测）：
   | 形态 | 构建 | ctest |
   |---|---|---|
   | 桌面带 WebSockets | 0 error | **367/367** |
