@@ -245,8 +245,6 @@ if(BUILD_GUI AND TARGET radio::ui_common)
     test_scanner_workbench.cpp
     # W7.5a：rigplane sidecar 生命周期（假 /healthz 用 QTcpServer 现搭）
     test_sidecar_engine.cpp
-    # W7.5a 第三刀：数据通路（假 sidecar 用 QWebSocketServer + QTcpServer 现搭）
-    test_sidecar_client.cpp
     # W7.5a 第二刀：主面板纪律（不自动启动 / attach 不回收 / 版本告警不静默）
     test_sidecar_dialog.cpp
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/sidecar_dialog.cpp"
@@ -297,6 +295,15 @@ if(BUILD_GUI AND TARGET radio::ui_common)
     Catch2::Catch2WithMain)
   if(TARGET radio::engine)
     target_link_libraries(radio_ui_tests PRIVATE radio::engine)
+  endif()
+  # 数据通路用例依赖 QWebSocketServer（假 sidecar），只在有 qtwebsockets 的套件里编。
+  # 说明（实测核对过）：Android 构建本身是 BUILD_GUI=OFF，而本目标整体在
+  # `if(BUILD_GUI AND TARGET radio::ui_common)` 内，所以 Android 树里**根本不生成**
+  # radio_ui_tests——这条守卫不是为了修 Android，而是为任意「有 GUI 但无 websockets」
+  # 的套件兜底（与 engine 层的分层可选同口径）。
+  find_package(Qt6 QUIET COMPONENTS WebSockets)
+  if(TARGET Qt6::WebSockets AND TARGET radio::engine)
+    target_sources(radio_ui_tests PRIVATE test_sidecar_client.cpp)
   endif()
   set_target_properties(radio_ui_tests PROPERTIES AUTOMOC ON)
   catch_discover_tests(radio_ui_tests)
