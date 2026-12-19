@@ -489,6 +489,38 @@ std::vector<QPushButton*> MainWindow::buildBigButtons(QWidget* parent) {
   sstv_big_btn_ = workflow_btns_["workflow.sstv"];
   dtmf_big_btn_ = workflow_btns_["workflow.dtmf"];
   auto* cw_big_btn_ = workflow_btns_["workflow.cw"];
+  // 扫描/信号工作台原来只有桌面状态栏入口，而手机端**没有状态栏**——
+  // `buildAndroidUi()` 又整体在 `#ifdef Q_OS_ANDROID` 内，于是这两个工作台
+  // 在手机上根本进不去。入口落在共享的 buildBigButtons 里，两端一起补齐。
+  auto* scan_big_btn_ = makeBigButton(parent, "扫描\n台", QColor(0x0d, 0x47, 0xa1));
+  scan_big_btn_->setObjectName(QStringLiteral("bigScan"));
+  scan_big_btn_->setToolTip("IQ 文件预置信道扫描：占用/SNR/频偏");
+  connect(scan_big_btn_, &QPushButton::clicked, this, [this] {
+    // 与桌面状态栏同口径：把 APRS 地图交给扫描台，预置信道落点能在图上标注
+    radio::app::ScannerWorkbench dlg(
+        this, aprs_panel_ ? aprs_panel_->mapWidget() : nullptr);
+    dlg.exec();
+  });
+  auto* sig_big_btn_ = makeBigButton(parent, "信号\n工作台", QColor(0x00, 0x53, 0x6f));
+  sig_big_btn_->setObjectName(QStringLiteral("bigSignal"));
+  sig_big_btn_->setToolTip("BPSK/QPSK 合成信号：解调比特、频偏、EVM、眼图");
+  connect(sig_big_btn_, &QPushButton::clicked, this, [this] {
+    radio::app::SignalWorkbench dlg(this);
+    dlg.exec();
+  });
+#ifdef RADIO_SUITE_HAVE_SIDECAR_WS
+  // 无 qtwebsockets 的套件（Android 6.7.3 当前形态）里连数据通路都编不出来，
+  // 而手机端起停本机 Python 又无意义——所以**没有 WS 就不给这个入口**，
+  // 不要让用户点进一个半残面板。
+  auto* engine_big_btn_ = makeBigButton(parent, "引擎\nsidecar", QColor(0x3e, 0x27, 0x23));
+  engine_big_btn_->setObjectName(QStringLiteral("bigEngine"));
+  engine_big_btn_->setToolTip(
+      "rigplane sidecar：连局域网里另一台机器上的实例（手机端只能走 attach）");
+  connect(engine_big_btn_, &QPushButton::clicked, this, [this] {
+    radio::app::SidecarDialog dlg(this);
+    dlg.exec();
+  });
+#endif
   wsjtx_big_btn_ = makeBigButton(parent, "WSJT-X\n接入", QColor(0x1a, 0x23, 0x7e));
   wsjtx_big_btn_->setToolTip("WSJT-X UDP：解码/QSO/WSPR + Reply/Halt/FreeText");
   auto* voice_big_btn_ = makeBigButton(parent, "VOICE\n录音", QColor(0x4a, 0x14, 0x8c));
@@ -598,9 +630,22 @@ std::vector<QPushButton*> MainWindow::buildBigButtons(QWidget* parent) {
       ft8_panel_->stopDecoding();
     }
   });
-  return {aprs_big_btn_, wsjtx_big_btn_, ft8_big_btn_, sstv_big_btn_,
-          dtmf_big_btn_, voice_big_btn_, cw_big_btn_, set_big_btn_,
-          memch_big_btn_, check_big_btn_};
+  std::vector<QPushButton*> out{aprs_big_btn_,
+                                scan_big_btn_,
+                                sig_big_btn_,
+                                wsjtx_big_btn_,
+                                ft8_big_btn_,
+                                sstv_big_btn_,
+                                dtmf_big_btn_,
+                                voice_big_btn_,
+                                cw_big_btn_,
+                                set_big_btn_,
+                                memch_big_btn_,
+                                check_big_btn_};
+#ifdef RADIO_SUITE_HAVE_SIDECAR_WS
+  out.push_back(engine_big_btn_);  // 无 qtwebsockets 的套件里没有这个入口
+#endif
+  return out;
 }
 
 #ifdef RADIO_SUITE_HAVE_LOGBOOK

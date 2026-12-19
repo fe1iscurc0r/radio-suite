@@ -872,7 +872,58 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
   4. **CI 两级 Qt 差异要记全**：apt Qt 6.4.2 缺 `QWebSocket::errorOccurred`（6.5 才有，
      已按 `QT_VERSION` 分支）；install-qt-action 默认**不装 addon 模块**，`qtwebsockets`
      要显式 `modules:`——此前没人发现是因为 spike（唯一 WebSockets 消费者）默认不编，
-     CI 一直没碰它。**给 CI 加新 Qt 模块依赖时先看 install-qt 的 modules 参数**。
+      CI 一直没碰它。**给 CI 加新 Qt 模块依赖时先看 install-qt 的 modules 参数**。
+- **⚠️ 我自己在 #100 引入的 Android 回归（2026-12-19 修复，务必当反面教材）**：
+  `sidecar_client.h` 无条件 `#include <QWebSocket>`，而 Android 的 aqt Qt 6.7.3 套件
+  **不带 qtwebsockets 模块** → `sidecar_dialog.cpp` / `MainWindow_panels.cpp` 在
+  `build-android` 里直接 `fatal error: 'QWebSocket' file not found`，**main 上的
+  Android 构建已经坏了几天**。为什么 CI 没抓到：`ci.yml` 只有 ubuntu/windows/macos
+  三平台矩阵，**没有 Android job**——三平台全绿对 Android 一字不证。
+  修法（照本仓 `RADIO_SUITE_HAVE_BUS` 既有惯用法，不再"缺模块就整个 return"）：
+  `engine/CMakeLists.txt` 分层可选——`Core+Network` 就编 plan/compat/launcher，
+  只有 `TARGET Qt6::WebSockets` 存在时才追加 `sidecar_client.cpp` 并
+  `target_compile_definitions(radio_engine PUBLIC RADIO_SUITE_HAVE_SIDECAR_WS=1)`；
+  面板里 WS 段、`client()`、host 之外的通路字段全部 `#ifdef` 包住；
+  「引擎」入口在无 WS 套件里**不出现**（手机端起停本机 Python 无意义，
+  只连远端 attach 才有价值，而 attach 需要 WS——不给半残面板比给了更诚实）。
+  **规矩：任何新增 Qt addon 模块依赖，先问"哪些套件不带它"，并让
+  `build-android` 至少跑一次 `cmake --build --target radio-suite`。**
+- **手机端改进（2026-12-19，`feat/android-parity`）**：
+  1. **面板页补 `wrapScroll`**——`buildAndroidUi` 里其余四页都套了滚动容器，只有
+     面板页是 `pages_->addWidget(page)` 直接塞。入口从 10 涨到 13–14 个（3 列 = 5 行），
+     而 §9.11 C1 真机实测可用区只有 **843×376dp** → 最后几行必被裁，正是 C1
+     「按键被裁」原始症状的复发点。
+  2. **扫描台 / 信号工作台入口**进 `buildBigButtons`（桌面状态栏有、手机**没有状态栏**，
+     所以这两个工作台此前在手机上完全进不去）；`ScannerWorkbench` 与桌面同口径把
+     APRS 地图传进去，预置信道落点可在图上标注。
+  3. **`SidecarDialog` 加 host 字段**（设置键 `engine/host`，默认 127.0.0.1）——
+     `SidecarSpec.host` 早就存在但面板从不设置，等于写死本机；手机端只能连
+     **局域网里另一台机器上的 rigplane**，没有这个字段通路就是废的。
+     `sidecarSpecFromFields` 空白 host 回落 `127.0.0.1`（空串会拼出
+     `http://:8490` 这种难查 URL）。
+  4. 顺带核实并**纠正了我自己的一个误报**：`sat_big_btn_`（L532）创建+connect 却
+     从不进 `return`/布局，我最初判为"卫星入口在手机上不可达"——**错**，卫星有独立
+     页签（`pages_` 第 6 页）可达；它是死代码残留而非入口缺失。本轮不夹带无关清理，
+      记为挂账（未 show 的隐藏子 widget，无害）。
+   5. 本轮我自己另外犯的**两个操作错**（都靠"动手后回看证据"才抓住，别重复）：
+      - **注释里写死没核实的构建参数**：我先在 `tests/CMakeLists.txt` 断言"Android 是
+        `BUILD_GUI=OFF`，`radio_ui_tests` 不进 Android 树"，实际脚本里是
+        `-DBUILD_GUI=ON -DRADIO_SUITE_BUILD_TESTS=OFF`（测试被显式关掉，因为 Catch2
+        在 Android 编不过）——结论碰巧对（该目标不在 Android 树），**理由是编的**。
+        写注释引用构建参数前先 `Select-String` 一遍真参数。
+      - **`Remove-Item build -Recurse` 误删被跟踪脚本**：为重做桌面配置直接删目录，
+        而 `build/` 里跟踪着 `android_configure.bat`/`android_build.bat`（更早我找不到
+        `qa_ui_invariants.ps1` 也是这个原因，还被误判成"脚本不存在"）。已 `git checkout`
+        恢复。删目录前先看 `git status`，跟踪文件在里头就该走恢复而不是删。
+   验证矩阵（三形态，本地实测）：
+  | 形态 | 构建 | ctest |
+  |---|---|---|
+  | 桌面带 WebSockets | 0 error | **367/367** |
+  | 桌面 `-DCMAKE_DISABLE_FIND_PACKAGE_Qt6WebSockets=ON` | 0 error | **337/337**（WS 用例按守卫自动排除） |
+  | Android arm64 交叉（`build/android_configure.bat` + `--target radio-suite`） | exit 0 | 产物 `libradio-suite_arm64-v8a.so` 30.5 MB，ELF `e_machine=0xB7`（真 AArch64） |
+  **仍未验**：手机真机上这些入口的可见性/可点性（Gate C 要求 dumpsys 实测，需你装 APK）；
+  Android 若要真用 sidecar 通路，得给 aqt 6.7.3 套件补装 `qtwebsockets` 模块
+  （一次性环境动作，未擅自执行，见挂账）。
 - **CI 挂死教训（#97）**：新增地图用例触发真实 OSM 瓦片请求，把 Windows 的 Test 步骤
   挂死 55 分钟（同仓其它 run 正常，故不是 runner 抖动）。正解是用本仓既有
   `RADIO_SUITE_APRS_TILES=off` kill switch；**测试一律不许碰外网**。

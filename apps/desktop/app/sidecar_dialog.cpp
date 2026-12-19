@@ -4,7 +4,6 @@
 
 #include <QCheckBox>
 #include <QCloseEvent>
-#include <QDoubleSpinBox>
 #include <QFormLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -12,6 +11,9 @@
 #include <QSettings>
 #include <QSpinBox>
 #include <QVBoxLayout>
+#ifdef RADIO_SUITE_HAVE_SIDECAR_WS
+#include <QDoubleSpinBox>
+#endif
 
 #include "engine/sidecar_compat.h"
 #include "ui_common/app_settings.h"
@@ -20,6 +22,7 @@ namespace radio::app {
 namespace {
 constexpr char kKeyPython[] = "engine/rigplane_python";
 constexpr char kKeyArgs[] = "engine/rigplane_args";
+constexpr char kKeyHost[] = "engine/host";
 constexpr char kKeyPort[] = "engine/port";
 constexpr char kKeyAttach[] = "engine/attach";
 
@@ -38,11 +41,14 @@ const char* stateText(radio::engine::SidecarLauncher::State s) {
 
 radio::engine::SidecarSpec sidecarSpecFromFields(const QString& program,
                                                  const QString& base_args,
+                                                 const QString& host,
                                                  quint16 port, bool attach) {
   radio::engine::SidecarSpec spec;
   spec.program = attach ? QString() : program.trimmed();  // attach：口径只有一处
-  QStringList parts = base_args.split(QLatin1Char(' '), Qt::SkipEmptyParts);
-  spec.base_args = parts;
+  spec.base_args = base_args.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+  // 空白 host 回落本机：空串会让 URL 变成 http://:8490，探活必然失败且原因难查
+  const QString h = host.trimmed();
+  spec.host = h.isEmpty() ? QStringLiteral("127.0.0.1") : h;
   spec.port = port;
   return spec;
 }
@@ -61,6 +67,9 @@ SidecarDialog::SidecarDialog(QWidget* parent) : QDialog(parent) {
   base_args_ = new QLineEdit(this);
   base_args_->setObjectName(QStringLiteral("baseArgs"));
   base_args_->setPlaceholderText(QStringLiteral("-m rigplane --backend rigctld --host 127.0.0.1 --control-port 14532 --model IC-705"));
+  host_ = new QLineEdit(this);
+  host_->setObjectName(QStringLiteral("host"));
+  host_->setPlaceholderText(QStringLiteral("127.0.0.1；手机端连局域网另一台机器时填那台的地址"));
   port_ = new QSpinBox(this);
   port_->setObjectName(QStringLiteral("port"));
   port_->setRange(1, 65535);
@@ -71,6 +80,7 @@ SidecarDialog::SidecarDialog(QWidget* parent) : QDialog(parent) {
   auto* form = new QFormLayout();
   form->addRow(QStringLiteral("解释器"), program_);
   form->addRow(QStringLiteral("进程参数"), base_args_);
+  form->addRow(QStringLiteral("主机"), host_);
   form->addRow(QStringLiteral("端口"), port_);
   form->addRow(QString(), attach_);
   root->addLayout(form);
@@ -98,10 +108,20 @@ SidecarDialog::SidecarDialog(QWidget* parent) : QDialog(parent) {
   root->addWidget(version_label_);
   root->addWidget(warn_label_);
 
+  launcher_ = std::make_unique<radio::engine::SidecarLauncher>(this);
+  connect(launcher_.get(), &radio::engine::SidecarLauncher::stateChanged,
+          this, &SidecarDialog::onStateChanged);
+  connect(start_button_, &QPushButton::clicked, this, &SidecarDialog::onStart);
+  connect(stop_button_, &QPushButton::clicked, this, &SidecarDialog::onStop);
+  connect(attach_, &QCheckBox::toggled, this, [this](bool on) {
+    program_->setEnabled(!on);
+    base_args_->setEnabled(!on);
+  });
+
+#ifdef RADIO_SUITE_HAVE_SIDECAR_WS
   // ---- 数据通路（第三刀）：sidecar Ready 之后才能连；命令走 WS 既有 command
-  // path，状态读 REST 快照。PTT 键发射要显式二次确认位（按住说话语义 v1 不做）。
-  auto* sep = new QLabel(QStringLiteral("── 数据通路 ──"), this);
-  root->addWidget(sep);
+  // path，状态读 REST 快照。没有 qtwebsockets 的套件里整段不存在，面板只剩起停。
+  root->addWidget(new QLabel(QStringLiteral("── 数据通路 ──"), this));
   path_button_ = new QPushButton(QStringLiteral("连接数据通路"), this);
   path_button_->setObjectName(QStringLiteral("pathConnect"));
   path_button_->setEnabled(false);  // sidecar 没就绪就没有可连的通路
@@ -130,11 +150,6 @@ SidecarDialog::SidecarDialog(QWidget* parent) : QDialog(parent) {
   root->addWidget(live_label_);
   root->addLayout(freq_row);
 
-  launcher_ = std::make_unique<radio::engine::SidecarLauncher>(this);
-  connect(launcher_.get(), &radio::engine::SidecarLauncher::stateChanged,
-          this, &SidecarDialog::onStateChanged);
-  connect(start_button_, &QPushButton::clicked, this, &SidecarDialog::onStart);
-  connect(stop_button_, &QPushButton::clicked, this, &SidecarDialog::onStop);
   connect(path_button_, &QPushButton::clicked, this, [this]() {
     if (client_->isConnected()) onDataDisconnect();
     else onDataConnect();
@@ -152,10 +167,7 @@ SidecarDialog::SidecarDialog(QWidget* parent) : QDialog(parent) {
           this, &SidecarDialog::onStateFetched);
   connect(client_.get(), &radio::engine::SidecarClient::linkClosed,
           this, &SidecarDialog::onLinkClosed);
-  connect(attach_, &QCheckBox::toggled, this, [this](bool on) {
-    program_->setEnabled(!on);
-    base_args_->setEnabled(!on);
-  });
+#endif
 
   loadSettings();
 }
@@ -170,6 +182,7 @@ void SidecarDialog::loadSettings() {
   base_args_->setText(st.value(QLatin1String(kKeyArgs),
                                QStringLiteral("-m rigplane --backend rigctld --host 127.0.0.1 --control-port 14532 --model IC-705"))
                           .toString());
+  host_->setText(st.value(QLatin1String(kKeyHost), QStringLiteral("127.0.0.1")).toString());
   port_->setValue(st.value(QLatin1String(kKeyPort), 8490).toInt());
   attach_->setChecked(st.value(QLatin1String(kKeyAttach), false).toBool());
   program_->setEnabled(!attach_->isChecked());
@@ -180,12 +193,14 @@ void SidecarDialog::saveSettings() {
   QSettings st = radio::ui::appSettings();
   st.setValue(QLatin1String(kKeyPython), program_->text().trimmed());
   st.setValue(QLatin1String(kKeyArgs), base_args_->text().trimmed());
+  st.setValue(QLatin1String(kKeyHost), host_->text().trimmed());
   st.setValue(QLatin1String(kKeyPort), port_->value());
   st.setValue(QLatin1String(kKeyAttach), attach_->isChecked());
 }
 
 void SidecarDialog::applyFieldsForTest() {
   launcher_->configure(sidecarSpecFromFields(program_->text(), base_args_->text(),
+                                             host_->text(),
                                              static_cast<quint16>(port_->value()),
                                              attach_->isChecked()));
 }
@@ -202,11 +217,15 @@ void SidecarDialog::onStart() {
 }
 
 void SidecarDialog::onStop() {
+#ifdef RADIO_SUITE_HAVE_SIDECAR_WS
   if (client_ && client_->isConnected()) onDataDisconnect();
+#endif
   launcher_->stop();
   start_button_->setEnabled(true);
   stop_button_->setEnabled(false);
+#ifdef RADIO_SUITE_HAVE_SIDECAR_WS
   path_button_->setEnabled(false);
+#endif
 }
 
 void SidecarDialog::onStateChanged(radio::engine::SidecarLauncher::State state,
@@ -220,20 +239,24 @@ void SidecarDialog::onStateChanged(radio::engine::SidecarLauncher::State state,
     version_label_->setText(v.isEmpty() ? QStringLiteral("版本：sidecar 未上报")
                                         : QStringLiteral("版本：%1").arg(v));
     // 哨兵：不达基线必须显眼，不静默
-    const QString warn = radio::engine::sidecarVersionWarning(v);
-    warn_label_->setText(warn);
+    warn_label_->setText(radio::engine::sidecarVersionWarning(v));
     start_button_->setEnabled(false);
     stop_button_->setEnabled(true);
+#ifdef RADIO_SUITE_HAVE_SIDECAR_WS
     path_button_->setEnabled(true);  // 有健康的 sidecar 才有可连的通路
+#endif
   } else if (state == St::Failed || state == St::Idle) {
     start_button_->setEnabled(state == St::Idle);
     stop_button_->setEnabled(false);
+#ifdef RADIO_SUITE_HAVE_SIDECAR_WS
     // 引擎没了，通路自然断：如实降级，不假装还能发命令
     if (client_ && client_->isConnected()) onDataDisconnect();
     path_button_->setEnabled(false);
+#endif
   }
 }
 
+#ifdef RADIO_SUITE_HAVE_SIDECAR_WS
 // ---- 数据通路（第三刀）--------------------------------------------------
 
 void SidecarDialog::onDataConnect() {
@@ -317,10 +340,13 @@ void SidecarDialog::applyPtt(bool on) {
 }
 
 void SidecarDialog::refreshState() { client_->fetchState(); }
+#endif  // RADIO_SUITE_HAVE_SIDECAR_WS
 
 void SidecarDialog::closeEvent(QCloseEvent* event) {
   saveSettings();
+#ifdef RADIO_SUITE_HAVE_SIDECAR_WS
   if (client_ && client_->isConnected()) onDataDisconnect();
+#endif
   if (launcher_ && launcher_->ownsProcess()) {
     launcher_->stop();  // 关窗即回收：不留孤儿进程
     start_button_->setEnabled(true);

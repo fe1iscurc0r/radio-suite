@@ -597,6 +597,9 @@ ctest --test-dir build -R "sgp4|satellite|tle check" --output-on-failure   # 10 
 
 | | **✅ 第三刀数据通路（2026-12-17）**：`apps/desktop/engine/sidecar_client.{h,cpp}`——按 #4340 裁决「只走 rigplane 既有 command path」：命令走 WS `/api/v1/ws` 信封 `{"type":"cmd","id","name","params"}`（响应 `{"ok","status","result","id"}` 按 id 关联，W7.3 实测 command_lifecycle 不推）；状态读 REST `/api/v1/state` **快照**（WS 的 state_update 是 delta 编码，v1 不啃 delta；键路径真 3.6.5+mock 实测 `main.freqHz`/`main.mode`/`ptt`）。命令表实测（`web/handlers/control.py:839` `_COMMANDS`）：`set_freq` 参数名 `freq`、`set_mode` 参数名 `mode`(字符串)、`ptt` 参数名 `state`。面板加「数据通路」段：连接/断开、当前 频率/模式/PTT（快照回显，**按钮状态跟快照对齐不自以为是**）、频率应用、PTT  toggle；**断通路前先放手 PTT**；命令回执可见（被拒显示 status+error 不吞）。判据：`[sidecar]` 19 用例 120 断言（含假 sidecar 用 QWebSocketServer+QTcpServer 现搭的 hello→快照→set_freq→回执关联→PTT 全链路、快照缺键逐个说清缺哪个、nak/id 不符可区分），全量 **367/367** | 残余：真机带电台的数据通路（无硬件，按老规矩挂账）；`send_civ` 通道存在但按 #4340 纪律不用于会话语义 |
 
+| | **⚠️ 第三刀打破 Android 构建（同月发现并修复）**：`sidecar_client.h` 无条件 `#include <QWebSocket>`，而 Android 套件（aqt 6.7.3）不带 `qtwebsockets` → `radio-suite_arm64-v8a.so` 编不出来。CI 无 Android job + `MainWindow_android.cpp` 在 `#ifdef Q_OS_ANDROID` 内 → 三平台全绿照不到。修法：engine 分层可选（Core+Network 保底；WebSockets 有则追加 `sidecar_client.cpp` 并 PUBLIC 传播 `RADIO_SUITE_HAVE_SIDECAR_WS`），面板 WS 段/引擎入口按宏受控。**教训：引入跨平台可选 Qt 模块时，先确认每个目标平台套件都有它——没有 CI job 覆盖的构建线同样是构建线** | 验证矩阵见 HANDOVER §7；根治办法（加 Android CI job）另议 |
+| | **✅ 手机端改进（2026-12-19）**：① 面板页补 `wrapScroll`（入口从 10 涨到 13 后不滚必裁，§9.11 C1 症状）；② 扫描台/信号工作台进 `buildBigButtons`——手机端**没有状态栏**，这两个工作台此前在手机上根本进不去；③ `SidecarDialog` 补 **host 字段**（`engine/host`，回落 `127.0.0.1`），手机连局域网 PC 上的 rigplane 才成立；④ 无 WS 套件里「引擎」入口不出现（不给半残面板）。验证三形态：桌面有 WS **367/367**、桌面禁 WS（`-DCMAKE_DISABLE_FIND_PACKAGE_Qt6WebSockets=ON`）全量 **337/337**、Android arm64 交叉构建 exit 0 + `.so` 真 AArch64（`e_machine=0xB7`） | 真机 CN1–CN5 待人工（android-真机验收清单 §C-new）；`sat_big_btn_` 死代码挂账 |
+
 ### 17.4 未验项（诚实口径）
 
 - 指标 1/2（频谱、音频）本 lane **一律不验**，缺 LAN 后端可连的电台；不得因

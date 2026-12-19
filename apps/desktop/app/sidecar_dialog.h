@@ -13,8 +13,10 @@
 
 #include <memory>
 
-#include "engine/sidecar_client.h"
 #include "engine/sidecar_launcher.h"
+#ifdef RADIO_SUITE_HAVE_SIDECAR_WS
+#include "engine/sidecar_client.h"
+#endif
 
 class QCheckBox;
 class QLabel;
@@ -27,8 +29,11 @@ namespace radio::app {
 
 // 从表单字段拼出启动计划（纯函数，可离线断言）。
 // attach=true 时 program 强制置空——口径只有一处，不靠调用方记得。
+// host 是 sidecar 的所在主机：本机起停填 127.0.0.1，**手机端只能连局域网里
+// 另一台机器上跑着的 rigplane**，故必须是可编辑字段而不是写死 localhost。
 [[nodiscard]] radio::engine::SidecarSpec sidecarSpecFromFields(
-    const QString& program, const QString& base_args, quint16 port, bool attach);
+    const QString& program, const QString& base_args, const QString& host,
+    quint16 port, bool attach);
 
 class SidecarDialog : public QDialog {
   Q_OBJECT
@@ -38,8 +43,10 @@ class SidecarDialog : public QDialog {
 
   // 供测试驱动：不碰真实 rigplane，端口由调用方给假 /healthz 服务
   radio::engine::SidecarLauncher& launcher() { return *launcher_; }
+#ifdef RADIO_SUITE_HAVE_SIDECAR_WS
   // 数据通路（第三刀）：Ready 之后才能连；与 launcher 共用同一 host/port 口径
   radio::engine::SidecarClient& client() { return *client_; }
+#endif
   void applyFieldsForTest();
 
  private:
@@ -48,6 +55,8 @@ class SidecarDialog : public QDialog {
   void onStart();
   void onStop();
   void onStateChanged(radio::engine::SidecarLauncher::State state, const QString& detail);
+  void closeEvent(QCloseEvent* event) override;
+#ifdef RADIO_SUITE_HAVE_SIDECAR_WS
   void onDataConnect();
   void onDataDisconnect();
   void onHello(QString version, int proto, int caps);
@@ -57,10 +66,11 @@ class SidecarDialog : public QDialog {
   void applyFreq();
   void applyPtt(bool on);
   void refreshState();
-  void closeEvent(QCloseEvent* event) override;
+#endif
 
   QLineEdit* program_ = nullptr;
   QLineEdit* base_args_ = nullptr;
+  QLineEdit* host_ = nullptr;
   QSpinBox* port_ = nullptr;
   QCheckBox* attach_ = nullptr;
   QPushButton* start_button_ = nullptr;
@@ -70,7 +80,8 @@ class SidecarDialog : public QDialog {
   QLabel* warn_label_ = nullptr;
   std::unique_ptr<radio::engine::SidecarLauncher> launcher_;
 
-  // 数据通路段
+#ifdef RADIO_SUITE_HAVE_SIDECAR_WS
+  // 数据通路段（无 qtwebsockets 的套件里整段不存在，面板只剩起停）
   QPushButton* path_button_ = nullptr;      // 连接/断开数据通路（WS）
   QLabel* path_label_ = nullptr;            // 通路状态一行
   QLabel* live_label_ = nullptr;            // 当前 频率/模式/PTT（来自快照）
@@ -79,6 +90,7 @@ class SidecarDialog : public QDialog {
   QPushButton* ptt_button_ = nullptr;
   std::unique_ptr<radio::engine::SidecarClient> client_;
   bool ptt_on_ = false;
+#endif
 };
 
 }  // namespace radio::app
