@@ -8,6 +8,7 @@
 #include "app/cw_keyer.h"
 #include "app/dtmf_dialog.h"
 #include "app/ft8_panel.h"
+#include "app/kanban_panel.h"
 #include "app/memory_channel.h"
 #include "app/meter_widgets.h"
 #include "app/mode_buttons.h"
@@ -256,6 +257,15 @@ void MainWindow::createPanels() {
   ft8_panel_->resize(900, 560);
   ft8_panel_->hide();
 
+  // 看板：PSDR 进度 + 备忘录（数据真源课表 :8787，服务没起显示降级提示）
+  kanban_panel_ = new radio::app::KanbanPanel(nullptr);
+  kanban_panel_->setWindowFlag(Qt::Window);
+  kanban_panel_->setWindowTitle("看板 — radio-suite");
+  kanban_panel_->resize(460, 720);
+  kanban_panel_->hide();
+  connect(kanban_panel_, &radio::app::KanbanPanel::statusMessage, this,
+          [this](const QString& m, bool err) { flashStatus(m, err); });
+
   // 手机没有系统窗口标题栏/关闭按钮：面板各插一条「标题 + 关闭 ✕」，
   // 尺寸铺满可用屏幕；隐藏（关闭或系统返回键）时把大按键复位，
   // 否则再点一下只是把"看不见的已开窗"关掉，表现为切不过去
@@ -263,6 +273,7 @@ void MainWindow::createPanels() {
       {aprs_panel_, "APRS 工作台"},
       {wsjtx_panel_, "WSJT-X 接入"},
       {ft8_panel_, "FT8 本机解码"},
+      {kanban_panel_, "看板"},
   };
   for (const auto& [panel, title] : kPanelTitles) {
     radio::app::touch::addCloseBar(panel, title);
@@ -523,6 +534,9 @@ std::vector<QPushButton*> MainWindow::buildBigButtons(QWidget* parent) {
 #endif
   wsjtx_big_btn_ = makeBigButton(parent, "WSJT-X\n接入", QColor(0x1a, 0x23, 0x7e));
   wsjtx_big_btn_->setToolTip("WSJT-X UDP：解码/QSO/WSPR + Reply/Halt/FreeText");
+  kanban_big_btn_ = makeBigButton(parent, "看板\nPSDR", QColor(0x2b, 0x5f, 0x77));
+  kanban_big_btn_->setToolTip(
+      "看板：PSDR 进度 + 备忘录（数据源：课表服务 :8787，没起会显示降级提示）");
   auto* voice_big_btn_ = makeBigButton(parent, "VOICE\n录音", QColor(0x4a, 0x14, 0x8c));
   voice_big_btn_->setToolTip("Voice Memory：录音/列表/播放/门禁编排发射（原厂件）");
   auto* set_big_btn_ = makeBigButton(parent, "SET\n设置", QColor(0x37, 0x47, 0x4f));
@@ -593,7 +607,7 @@ std::vector<QPushButton*> MainWindow::buildBigButtons(QWidget* parent) {
   // 面板大按键切换显隐（独立顶层窗）
   // 三个面板互斥：手机上一屏放不下两扇独立窗，开一个就收掉另外两个
   const auto close_others = [this](QPushButton* keep) {
-    for (auto* b : {aprs_big_btn_, wsjtx_big_btn_, ft8_big_btn_})
+    for (auto* b : {aprs_big_btn_, wsjtx_big_btn_, ft8_big_btn_, kanban_big_btn_})
       if (b && b != keep && b->isChecked()) b->setChecked(false);
   };
   aprs_big_btn_->setCheckable(true);
@@ -630,11 +644,23 @@ std::vector<QPushButton*> MainWindow::buildBigButtons(QWidget* parent) {
       ft8_panel_->stopDecoding();
     }
   });
+
+  kanban_big_btn_->setCheckable(true);
+  connect(kanban_big_btn_, &QPushButton::toggled, this, [this, close_others](bool on) {
+    if (on) close_others(kanban_big_btn_);
+    kanban_panel_->setVisible(on);
+    if (on) {
+      kanban_panel_->raise();
+      kanban_panel_->activateWindow();
+      kanban_panel_->refresh();
+    }
+  });
   std::vector<QPushButton*> out{aprs_big_btn_,
                                 scan_big_btn_,
                                 sig_big_btn_,
                                 wsjtx_big_btn_,
                                 ft8_big_btn_,
+                                kanban_big_btn_,
                                 sstv_big_btn_,
                                 dtmf_big_btn_,
                                 voice_big_btn_,

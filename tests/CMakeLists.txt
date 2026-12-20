@@ -178,6 +178,21 @@ if(BUILD_GUI)
   set_target_properties(radio_wsjtx_ui_tests PROPERTIES AUTOMOC ON)
   catch_discover_tests(radio_wsjtx_ui_tests)
 
+  # 看板面板（PSDR 进度 + 备忘录）：离屏渲染，直喂 fixture JSON
+  add_executable(radio_kanban_ui_tests
+    test_kanban_ui.cpp
+    "${CMAKE_SOURCE_DIR}/apps/desktop/app/kanban_panel.cpp")
+  target_link_libraries(radio_kanban_ui_tests PRIVATE
+    radio::ui_common
+    Qt6::Widgets
+    Qt6::Network
+    Catch2::Catch2WithMain)
+  target_include_directories(radio_kanban_ui_tests PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${CMAKE_SOURCE_DIR}/apps/desktop")
+  set_target_properties(radio_kanban_ui_tests PROPERTIES AUTOMOC ON)
+  catch_discover_tests(radio_kanban_ui_tests)
+
   # FT8 本机解码面板：PCM→槽解码→表格，双击回填（离屏）
   add_executable(radio_ft8_ui_tests
     test_ft8_ui.cpp

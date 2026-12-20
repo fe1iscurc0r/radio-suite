@@ -49,6 +49,7 @@ set(APP_SRC
   self_check_dialog.cpp
   wsjtx_panel.cpp
   ft8_panel.cpp
+  kanban_panel.cpp
   satellite_panel.cpp
   satellite_tracker.cpp)
 
