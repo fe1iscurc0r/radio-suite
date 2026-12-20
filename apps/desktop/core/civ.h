@@ -11,6 +11,7 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <core/memory_record.h>  // 同目录（radio_core 的 include 基 = apps/desktop）
 #include <optional>
 #include <span>
 #include <string>
@@ -130,6 +131,13 @@ std::optional<CivFrame> parseFrame(std::span<const uint8_t> data);
 // 而且 ICivTransport::send() 的契约是「一次一条完整帧」——TCP 会把多条粘成一包，
 // 两边各写一遍迟早漂。
 inline constexpr size_t kMinFrameBytes = 6;  // FE FE to from cmd FD
+
+// 攒到这个数还没见到 FD 就判定流错位（对端不是 CI-V、波特率不对、或中间被截断），
+// 丢掉重同步比继续攒着诚实。一帧 CI-V 最长也就几十字节，4096 已经很宽。
+// 放在这里而不是各传输自己 constexpr 一份：TCP 与串口是同一条字节流的两种入口，
+// 各写一遍迟早漂成两个阈值，届时「TCP 认为错位、串口还在攒」这种分歧没法查。
+inline constexpr size_t kMaxPendingStreamBytes = 4096;
+
 size_t extractFrames(std::span<const uint8_t> buffer,
                      const std::function<void(std::span<const uint8_t>)>& on_frame,
                      size_t* discarded = nullptr);
@@ -337,20 +345,30 @@ struct MenuValue {
 std::optional<MenuValue> parseMenuResponse(const CivFrame& f);
 
 // ---- 记忆信道（0x1A 0x00；ic705.toml [memory] group/channel 0..99）----
+// 形状依据 docs/engine/ic705-memory-write-3644.md（2026-10-28 真机捕获帧核对）：
+// 地址 = 组(2B BCD) + 信道(2B BCD)；record = select(1) + 块(47)×2 + 名(16) = 111 字节。
+// 注意：IC-705 的记录**不携带 scan**（上游字段表无此项），故本结构无 scan 字段。
 struct MemoryChannel {
+  int group = -1;  // 0-99；-1 = 未指定 → 读写都必须先给值（上游：绝不静默写 group 0）
   int channel = 0;
-  int scan = 0;
   uint64_t freq_hz = 0;
   Mode mode = Mode::USB;
   int filter = 0;
   int data_mode = 0;
+  int duplex = 0;  // 0=关 1=DUP- 2=DUP+（本机无 RPS）
   int tone_mode = 0;
-  uint32_t tone_freq_hz = 0;
-  uint32_t tsql_freq_hz = 0;
-  std::string name;  // ≤10 ASCII
+  int tone_freq_centihz = 0;  // 0=未设；写侧走电台默认 88.5 Hz（线上是 0.1 Hz 单位）
+  int tsql_freq_centihz = 0;
+  int dtcs_code = 0;          // 三位八进制 001-777；0=未设 → 写侧默认 023
+  int dtcs_polarity = 0;      // 0-0xFF，不得为 0xFD（CI-V 帧结束符）
+  uint32_t duplex_offset_hz = 0;  // 100 Hz 的整数倍
+  std::string callsigns;      // ≤24 字节，空 = 全 0x20
+  std::string name;           // ≤16 可打印 ASCII
   bool operator==(const MemoryChannel&) const = default;
 };
-std::vector<uint8_t> readMemoryChannelFrame(int channel,
+// MemoryChannel → 写记录字段（tone/dtcs 的 0 = 未设 → 交给电台默认值）
+MemoryWriteFields memoryWriteFieldsFrom(const MemoryChannel& mem);
+std::vector<uint8_t> readMemoryChannelFrame(int group, int channel,
                                             uint8_t to = kIc705Addr,
                                             uint8_t from = kDefaultControllerAddr);
 std::vector<uint8_t> writeMemoryChannelFrame(const MemoryChannel& mem,

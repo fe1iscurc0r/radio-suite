@@ -17,10 +17,19 @@ set(APP_SRC
   MainWindow_panels.cpp
   MainWindow_android.cpp
   MainWindow_actions.cpp
+  MainWindow_iq.cpp
+  mode_buttons.cpp
+  constellation_widget.cpp
+  signal_workbench.cpp
+  scanner_workbench.cpp
+  sidecar_dialog.cpp
+  scan_hop_policy.cpp
+  iq_live_feed.cpp
   WaterfallWidget.cpp
   meter_widgets.cpp
   dial_widget.cpp
   connect_dialog.cpp
+  frequency_keypad.cpp
   touch_dialog.cpp
   sstv_dialog.cpp
   dtmf_dialog.cpp
@@ -35,11 +44,14 @@ set(APP_SRC
   aprs_rf.cpp
   wsjtx_client.cpp
   multicast_lock.cpp
+  keep_alive.cpp
   device_report.cpp
   self_check_dialog.cpp
   wsjtx_panel.cpp
   ft8_panel.cpp
-  kanban_panel.cpp)
+  kanban_panel.cpp
+  satellite_panel.cpp
+  satellite_tracker.cpp)
 
 # Android 用 qt_add_executable：它会挂上 androiddeployqt 的部署设置与 apk 目标
 if(ANDROID)
@@ -59,11 +71,21 @@ target_link_libraries(radio-suite PRIVATE
   radio::aprs
   radio::wsjtx
   radio::ft8_codec
-  radio::ui_common)
+  radio::ui_common
+  radio::satellite
+  radio::iq
+  radio::modes)
+# sidecar 生命周期层（W7.5a）：radio::engine 在无 Qt6::Network 环境不生成，故条件链接。
+# 注意必须留在顶层——曾被误塞进下面的 if(TARGET radio::bus)，CI Windows 没有
+# Qt6::HttpServer 时 bus 不存在，engine 就跟着没链上（LNK2019）。
+if(TARGET radio::engine)
+  target_link_libraries(radio-suite PRIVATE radio::engine)
+endif()
 # bus 在缺 Qt6::HttpServer 的套件（安卓交叉编译套件）里整个不建；RADIO_SUITE_HAVE_BUS
 # 由 radio_bus 的 PUBLIC 定义带进来，没链上的时候 app 侧总线相关代码走 #ifdef 分支
 if(TARGET radio::bus)
-  target_link_libraries(radio-suite PRIVATE radio::bus)
+
+target_link_libraries(radio-suite PRIVATE radio::bus)
 else()
   message(STATUS "radio-suite: 本构建没有 radio::bus（缺 Qt6::HttpServer），对外总线不可用")
 endif()

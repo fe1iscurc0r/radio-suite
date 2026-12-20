@@ -80,60 +80,47 @@ bool MockTransport::send(std::span<const uint8_t> data) {
     }
     case civ::kCmdReadSmeter: {  // 0x1A 族：S-meter 0x03/复合表 0x11/记忆 0x00/菜单 0x05
       if (!parsed->payload.empty() && parsed->payload[0] == 0x00 &&
-          parsed->payload.size() >= 29) {  // 写记忆信道：ch(2) + 26 字节内容
-        const auto p = std::span<const uint8_t>(parsed->payload);
-        civ::MemoryChannel m;
-        m.channel = bcdMsbToInt(p.subspan(1, 2));
-        m.scan = p[3];
-        const auto hz = civ::bcdToFreq(p.subspan(4, 5));
-        const auto mode = bcdMsbToInt(p.subspan(9, 1));
-        const auto filter = bcdMsbToInt(p.subspan(10, 1));
-        const auto tone = bcdMsbToInt(p.subspan(12, 3));
-        const auto tsql = bcdMsbToInt(p.subspan(15, 3));
-        if (m.channel < 0 || !hz || mode < 0 || filter < 0 || tone < 0 || tsql < 0 ||
-            !civ::modeFromCode(static_cast<uint8_t>(mode))) {
+          parsed->payload.size() == 1 + 4 + 111) {
+        // 写记忆信道：地址(组2B+信道2B BCD) + record(111)。形状=读应答，直接复用解析器。
+        civ::CivFrame as_reply;
+        as_reply.cmd = civ::kCmdMenu;
+        as_reply.payload = parsed->payload;
+        auto m = civ::parseMemoryChannelResponse(as_reply);
+        if (!m) {
           pushResponse(civ::kNak, {});
           return true;
         }
-        m.freq_hz = *hz;
-        m.mode = static_cast<civ::Mode>(mode);
-        m.filter = filter;
-        m.data_mode = (p[11] >> 4) & 0x0F;
-        m.tone_mode = p[11] & 0x0F;
-        m.tone_freq_hz = static_cast<uint32_t>(tone);
-        m.tsql_freq_hz = static_cast<uint32_t>(tsql);
-        m.name.assign(reinterpret_cast<const char*>(p.data() + 18), 10);
-        while (!m.name.empty() && m.name.back() == '\0') m.name.pop_back();
-        sim_.memory[m.channel] = m;
+        const int key = m->group * 100 + m->channel;  // 组×100+信道，与读路径一致
+        sim_.memory[key] = *m;
         pushResponse(civ::kAck, {});
         return true;
       }
       if (!parsed->payload.empty() && parsed->payload[0] == 0x00 &&
-          parsed->payload.size() >= 3) {
-        const int ch = bcdMsbToInt(std::span<const uint8_t>(parsed->payload).subspan(1, 2));
-        const auto it = sim_.memory.find(ch);
-        if (it == sim_.memory.end()) {
+          parsed->payload.size() == 5) {  // 读记忆信道：sub + 地址(4B BCD)
+        const auto p = std::span<const uint8_t>(parsed->payload);
+        const int group = bcdMsbToInt(p.subspan(1, 2));
+        const int channel = bcdMsbToInt(p.subspan(3, 2));
+        if (group < 0 || channel < 0) {
           pushResponse(civ::kNak, {});
           return true;
         }
-        const civ::MemoryChannel& m = it->second;
-        std::vector<uint8_t> p{0x00};
-        for (uint8_t b : bcdMsb(m.channel, 2)) p.push_back(b);
-        p.push_back(static_cast<uint8_t>(m.scan));
-        for (uint8_t b : civ::freqToBcd5(m.freq_hz).value_or(std::array<uint8_t, 5>{}))
-          p.push_back(b);
-        p.push_back(static_cast<uint8_t>(((static_cast<int>(m.mode) / 10) % 10) << 4 |
-                                         (static_cast<int>(m.mode) % 10)));
-        p.push_back(static_cast<uint8_t>(((m.filter / 10) % 10) << 4 | (m.filter % 10)));
-        p.push_back(static_cast<uint8_t>(((m.data_mode & 0x0F) << 4) |
-                                         (m.tone_mode & 0x0F)));
-        for (uint8_t b : bcdMsb(static_cast<int>(m.tone_freq_hz), 3)) p.push_back(b);
-        for (uint8_t b : bcdMsb(static_cast<int>(m.tsql_freq_hz), 3)) p.push_back(b);
-        std::string name = m.name.substr(0, 10);
-        name.resize(10, '\0');
-        p.insert(p.end(), name.begin(), name.end());
-        p.push_back(0x00);
-        pushResponse(civ::kCmdReadSmeter, p);
+        const int key = group * 100 + channel;
+        const auto it = sim_.memory.find(key);
+        std::vector<uint8_t> reply{0x00};
+        for (uint8_t b : p.subspan(1, 4)) reply.push_back(b);  // 原样回地址
+        if (it == sim_.memory.end()) {
+          reply.push_back(0xFF);  // 空槽（真机口径：FF，不是 NAK——ic705_memory_calibration.json）
+          pushResponse(civ::kCmdReadSmeter, reply);
+          return true;
+        }
+        const auto record =
+            civ::buildMemoryWriteRecord(civ::memoryWriteFieldsFrom(it->second));
+        if (record.empty()) {
+          pushResponse(civ::kNak, {});
+          return true;
+        }
+        reply.insert(reply.end(), record.begin(), record.end());
+        pushResponse(civ::kCmdReadSmeter, reply);
         return true;
       }
       if (!parsed->payload.empty() && parsed->payload[0] == 0x05 &&

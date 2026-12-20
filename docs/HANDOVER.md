@@ -48,7 +48,11 @@ include 双根：`apps/desktop` + `libs/dsp`（`core/xxx.h`、`dsp/xxx.h` 前缀
 | 域 | 状态 | 证据 |
 |---|---|---|
 | CI-V 协议 | ✅ 与 Python 参考**逐字节互锁** | tests `[civ]`+fixtures（22 个由参考实现生成） |
+| CI-V over 串口（CAT 线） | ✅ `SerialCivTransport`：8N1、按 FD 定界、攒过 `civ::kMaxPendingStreamBytes`（4096，与 TCP 共用同一阈值）仍无尾就判流错位丢掉重同步；网关工具 `civ_tcp_gateway` 电台侧新增 `--serial/--baud`（不给就还是 mock），于是「手机 → TCP → 网关 → 串口 → 真电台」这条路打通 | tests `[serial]` 10 条：粘包/半包/脏前缀/超长无尾/开线与写失败/逐字节下发/空名与缺后端分开报错，外加**经网关驱动 mock 电台的端到端**一条。帧逻辑拆成不沾 `QSerialPort` 的 TU，所以**缺 SerialPort 的构建（CI 的 ubuntu 腿）照样编译、照样跑这 10 条**；真后端只在找到 `Qt6::SerialPort` 时出厂。台架没有 CAT 线：真串口只本地验到「`--serial COM99` 打不存在的口 → 退出 1 并转述系统错误」「`--serial ""` → 退出 1 且报空名、不谎称缺后端」，**真机 CAT 线未验**，CI-V 总线自听回波也未测 |
 | RS-BA1 V2 UDP | ✅ 控制协议+传输层（登录/鉴权/0xA8/ConnectTrans/重传重排）+ **50003 音频双通路已接 app**（RX 100 ms 重排→扬声器，麦克风→PTT 门禁上行）+ **本机三信道环回（假电台）** | tests `[rsba1]`/`[audio]`/`[rsba1][loopback]` 6 用例；假电台应答与 IC-705 fixtures 逐字节一致；真机未验（搁置），差异见 `docs/research/rsba1-audio-upstream-2026-10-30.md` |
+| 台架工具 fake_rig（WO-275 L1） | ✅ 假电台 LAN 化：`tools/fake_rig` 独立进程（默认 `127.0.0.1:50001-3`，非环回必须 `--i-know-this-is-lan` 否则退出不监听），8 故障场景 + `--selftest`（真客户端握手→CI-V 往返自证） | 8 场景矩阵实跑（见验收清单 §7b 表）；A-1.1/1.2/1.3 netstat 证据；**口径 = LAN 假电台**，不验真实抖动丢包/PTT 尾/音质保真；手机↔PC 跨机未跑（无第二机位） |
+| 卫星页（WO-275 L2） | ✅ tsince 时基 + 星历来源（离线缓存/校验/隔离区，不联网）+ 卫星页 UI（桌面大按键弹窗 + 手机第 6 页签）+ 写频策略层 + **W2.4 自动跟踪执行者**（SatelliteTracker：死区/间隔/发射中拒写、LOS 自动停、面板关闭即停；写频走 `session_.tuneTo`）；A-2.2 变异实验暴露「站坐标互换全盲」并补金值回归 | 卫星线 14/14 + `[track]` 4；Windows 全量 284/280（本分支）；过境外部对账 `evidence/2026-11-21-satpass-crosscheck/`（11 过境 AOS/LOS 差 0.0 s）；手机真机一帧见 `evidence/2026-11-22-k40/`（#77），跟踪真机未验 |
+| 平台债 #106（Linux+Qt 6.10） | ✅ 定因+对症修复：进程退出期 QSql 析构序段错误（gdb 栈 6/6 命中 `__run_exit_handlers`→libQt6Sql；**ASan 0 复现 = sanitizer 量具盲区**）；`tests/qt_test_app.h` 改堆分配永不析构 | WSL Ubuntu-24.04 + Qt 6.10.1：修复前 8/10 崩 → 修复后 10/10 + 全量 188/188；取证 evidence/2026-11-20-linux-qt610/ |
 | rigctld 服务器 | ✅ 过 rigplane **全部轮询命令** | 真实 loopback TCP 测试 `[rigctld]` |
 | HTTP 总线 | ✅ `/api/state` `/api/spectrum` + 演示页；只有 HTTP，无 WS/控制 POST | 真实 HTTP 测试 `[bus]`（含 token/绑定门禁） |
 | 安全门禁 | ✅ PTT 二次确认 + 10min 自动回 RX + **非业余段拒绝发射**（TX 中调谐也拦） | tests `[safety]` + `[session][ptt]` 帧序列 |
@@ -60,7 +64,7 @@ include 双根：`apps/desktop` + `libs/dsp`（`core/xxx.h`、`dsp/xxx.h` 前缀
 | APRS | ✅ 核心库（纯 std）：TNC2、三种坐标（未压缩/压缩含 csT 海拔·航向·速度/Mic-E）、对象·气象·遥测、消息 + ACK/REJ + 重发、第三方解包、12 类过滤器、通行码；**工作台 UI**（OSM 地图 + 台站表 + 消息窗）；APRS-IS 连接（china/rotate 轮换、指数退避）；**KISS TCP/串口**（Dire Wolf / LoRa APRS 网关）+ Bell 202 AFSK 1200 Bd 走 50003；**iGate 双向**（RF→IS 打 qAR、IS→RF 仅消息/对象/Item 并去重）；独立 SQLite 持久化（`%APPDATA%/radio-suite/aprs.db`） | tests `[aprs]` 19 + `[aprs_persist]` + offscreen `[aprs_ui]` 3；APRS-IS 实测 china.aprs2.net（308 台/7805 包）；**RF / LoRa / AFSK 真机未验** |
 | HamLog 融合 | ✅ **同库直读写** + 工作台 v2（四字段模糊搜索/完整编辑/模板/设置/QRZ/ADIF/**LoTW 上传**/字体/代理） | 临时 SQLite CRUD/搜索测试 + UTF-8 ADIF 长度测试；真实库仅人工验收 |
 | WSJT-X 接入 | ✅ UDP 协议 schema 3 全量编解码（纯 std：心跳/状态/解码/清空/QSO/关闭/重放/HaltTx/自由文本/WSPR/位置/ADIF/配置；**`delta_frequency` 按上游为有符号 qint32**）；组播监听（`224.0.0.1:2237`）+ **工作台 UI**（解码表/QSO/WSPR/ADIF 四页，CQ·QRZ 高亮、低置信度着色）；控制出口：呼叫、停止发射、重放、自由文本、设置网格；**QSO Logged 自动写 HamLog 库**（device=WSJT-X、备注网格）；**双击解码回填主窗口呼号**并按 `dial + ΔF` 显示绝对频率 | tests `[wsjtx]` 11 + offscreen `[wsjtx_ui]` 4（UDP 回环 + 面板渲染 + 激活解析含负频差 + HamLog 映射 + **QDataStream 字节长度前缀互通**：用本机 Qt 6.8 序列化出的 93 字节 Decode 包做金样本）；**消息体已按 QDataStream 字节长度前缀修正**，本机 127.0.0.1:2237 注入真线格式字节可完整进面板（客户端/14.074000 MHz/解码行全中）；**未与真实 WSJT-X / JTDX 进程联调**；自动写库未在真实 HamLog 库上复验 |
-| 音频 | ✅ 本机输出（AudioOut，**后台线程异步播放**，SSTV 36–115 s / Voice Memory 60 s 不冻 GUI；默认输出设备按 WASAPI ID 取）+ 输入（AudioIn，溢出计数不丢缓冲）+ **50003 流式播放（AudioSink）与 PTT 门禁麦克风上行** | 门禁单测 `[audio]`；本机冒烟；真机通话未验，WASAPI 丢样见 §7 |
+| 音频 | ✅ 本机输出（AudioOut，**后台线程异步播放**，SSTV 36–115 s / Voice Memory 60 s 不冻 GUI；默认输出设备按 WASAPI ID 取）+ 输入（AudioIn，溢出计数不丢缓冲）+ **50003 流式播放（AudioSink）与 PTT 门禁麦克风上行** | 门禁单测 `[audio]`；本机冒烟；真机通话未验，WASAPI 首帧延迟见 §7 第 5 条 |
 | FT8 | ✅ **本机解码 + 定时发射全链路**（不依赖 WSJT-X 进程）：vendored `ft8_lib`（MIT + kiss-fft BSD）+ `radio::ft8::decode/encodeTones/synthesize`（纯 std、不依赖 Qt，可被 app/Android 复用）+ `radio::ft8::SlotDecoder`（48k s16 → 12k 抽取、按 15 s UTC 边界切槽、后台线程解码、解码跟不上宁可丢槽不积压）+ **FT8 面板**（主窗「FT8 本机」按钮开独立窗口：时隙进度条 / 时间·SNR·DT·DF·文本五列表 / 双击行回填呼号·网格并按 `dial + DF` 定频，与 WSJT-X 面板共用 `app/decode_target.h` 解析）；RX 源 = 50003 下行 tap（与 APRS AFSK 同一路）；发射侧 `radio::ft8::renderTxPcm/nextTxSlotStart`（整槽 48k GFSK + 槽序号奇偶排期，无 Qt）+ 面板「文本 / 音频频偏 / 时隙奇偶 / 定时发射」一行：排期到下一个槽起点，到点把整槽交给主窗出口（`beginScriptedTx` → `AudioOut::playAsync` → 播完 `endScriptedTx`，与 SSTV 一键发射同一路声卡直出，**不注 50003 上行**：桥队列 200 ms 满则丢最旧，整槽丢不得） | tests `[ft8]` 3 + `[ft8][slot]` 4 + `[ft8][tx]` 5（828 断言）+ offscreen `[ft8][ui]` 10
 （86 断言）：合成 → 加噪 → 解回原件、空槽不出消息、超长文本编码即抛；UTC 对齐边界算术、48k→12k 端到端（合成一槽 PCM 喂进去能解出 `CQ BG5GXO PM01` 且槽号/丢弃计数正确）、stop 丢半槽、对齐等待期仍计采样；发射侧排期算术（提前量/边界/奇偶全覆盖，含「已开始的那槽不许排」）、渲染 PCM 恰为一整槽 48k 且幅度不溢出、**渲染→本机解码器闭环**（自己发的自己能解，DF 命中 1500 Hz）、**DF 跟着音调偏走**（500/1000/1500/2000 Hz 四档离线渲染后 df 全部逐档命中，双击定频用的就是这个数）；面板注入行 → 表格 + 激活目标、PCM→解码器→面板全链路、解码表 500 行封顶（淘汰最老且行元数据同步前移，常开不涨）、排期不起播→到点一发只播一遍、空文本/无法打包/重复排期/出口拒绝四条拒绝路径、晚于槽起点 250 ms 以上如实报「这一发对不齐」、**按钮标签与 `tx_pending_` 同源**（发射完/被拒/取消后标签必须落回「定时发射」，留着「取消发射」会让下一刀点成排期，见 §7）、换源正在解码时先关旧流再开新流且各发一次 `sourceChanged`、麦克风与 50003 抢同一采集设备时主窗如实拒绝。**实窗已验**：按钮/面板/状态栏/进度条渲染，发射行五控件与提示行布局正常，空文本点「定时发射」显示「文本为空」，无音频时状态如实显示「等待 50003 下行音频」；**真实空中信号仍未验**（无 IC-705），但**声卡环回已验**：面板音源下拉可选
 `50003 下行` / `本机麦克风`（`QSettings` 键 `ft8/source`，1=麦克风；换源时若正在解码
@@ -85,8 +89,14 @@ include 双根：`apps/desktop` + `libs/dsp`（`core/xxx.h`、`dsp/xxx.h` 前缀
    refused）。正文与复核证据：`docs/upstream-rigplane-issue.md`。
    上游修好后 → WO-274 的 C（engine_client 正式化）/ D（音频路径裁决）可开工。
 2. **WO-274 阶段二 PWA**（apps/web，消费本仓总线；主路 E1′，退路 E3 Kotlin）——**待师傅点头**。
-3. **WASAPI 采集丢样**（44–57% 样本预算）——诊断与三条处置见
-   `docs/notes/audio-capture-wasp-diagnosis.md`；最省事：录音上限改按样本计数。
+3. ~~**WASAPI 采集丢样**（44–57% 样本预算）~~ → **2026-10-30 定案：不是丢样**。
+   带时间戳探针实测：首帧回调在 0.44–0.51 s 才到（WASAPI 共享模式初始化），
+   此后帧间隔恒定 20.0 ms（50.0 fps），稳态样本预算 **100.1%**；6 s / 15 s 窗口
+   的 91.3% / 97.0% 与"固定丢 ~0.48 s"吻合，旧测量把启动墙钟当成了丢样。
+   `audio-in-smoke` 已改为「等首帧 → 丢 1 s 预热 → 测 2 s 稳态」，并单独报告首帧
+   延迟；录音上限按样本计数（`voice_memory.cpp`）保留不动。诊断全文见
+   `docs/notes/audio-capture-wasp-diagnosis.md`。剩余可选优化：会话层开门禁前预热
+   0.5 s，让 PTT 首秒不静音（非必需）。
 4. ~~原厂件剩余：CW Keyer / Set Mode 深设置树 / 双 VFO(SUB 带) / Memory Channel 完整版。~~
    → **已于 2026-10-27 补齐**（mock 帧级 + UI offscreen 测试；真机未验）：
    - CW Keyer：`0x17` 文本（≤30B/帧、ASCII 归一）、`0xFF` 停止、`0x14 0x09/0x0C`
@@ -95,7 +105,12 @@ include 双根：`apps/desktop` + `libs/dsp`（`core/xxx.h`、`dsp/xxx.h` 前缀
    - 双 VFO：`0x25/0x26` 读 A/B、`0x07` 选 VFO、`0xB0` 交换、`0xA0` 等量；
      发射中拒绝切换，Split 发射中拒绝把 SUB 调到业余段外；
    - Set Mode：`0x1A 0x05 group item [value…]`，14 个常用项预设 + 任意项；
-   - Memory Channel：`0x1A 0x00` 26 字节块读写、`0x08` 选组/选信道。
+    - Memory Channel：`0x1A 0x00` 记录 = select + 47 字节块×2 + 16 字节名、
+      地址 = 组(2B BCD)+信道(2B BCD)（W7.4a，2026-12-15 按 2026-10-28 真机捕获帧
+      逐字节对账重写，旧 26 字节块是 b20 形状、真机会 NAK）；`0x08` 选组/选信道；
+      组缺失一律拒发，单测金标准见 `tests/test_memory_record.cpp`。**真机写→读回
+      比对的终验门未过（本机无可连 IC-705）**。
+
    - 中继频差：`0x0D` 100 Hz BCD（≤9.9999 MHz）可写可回读，`0x0F` 方向；
      LCD 与 `app/repeater_dialog.*` 同时显示 RX/TX 两个频率（DUP−/DUP+ 自动算 TX）。
    - 亚音：`0x16 0x5D/0x42/0x43/0x4B` + `0x1B 0x00/0x01/0x02`，EIA 50 音 +
@@ -138,6 +153,9 @@ include 双根：`apps/desktop` + `libs/dsp`（`core/xxx.h`、`dsp/xxx.h` 前缀
     结论：无可整仓合并项；唯一现实可 vendor 的是 `ft8_lib`（MIT，本地 FT8 解码），
     其次为 Dire Wolf 思路（DCD 监听 / 早迟门比特同步）与 liquid-dsp（MIT，真机
     灵敏度不足时再引）。优先级与工作量见该文档 §3。
+    **扩展版**（2026-11-07，六域全景）：`docs/research/open-source-sdr-survey-2026-11-07.md`
+    ——不限业余域的桌面/Web/框架/硬件/解码器/移动全生态调研，落地建议 §8（幅度域批处理、
+    FCS 纠错候选、回放+统计、SSTV pipeline、rigplane 3.0）。
 11. **安卓真机验收**（清单 `docs/android-真机验收清单.md`；**2026-10-31 已在真机跑过第一轮**，
     Redmi K40 / Android 13 / arm64-v8a / MIUI V14.0.6，逐项证据在清单 §K4）：
     持久化与配置侧已拿到真机证据（A1–A7、D1 落盘+读回、G-0 的配置半条、K1/K3）；
@@ -314,13 +332,28 @@ include 双根：`apps/desktop` + `libs/dsp`（`core/xxx.h`、`dsp/xxx.h` 前缀
       `wsjtx` 下才算。本机就留着这么一对平铺值，所以 WSJT-X 面板一直按默认组播
       224.0.0.1 去 join 并报「加入组播失败」。改监听地址要走面板里的「设置」，别用 `reg add`。
     - 判链路/判音源的条目**不许拿 mock 行为打勾**，那会写出假报告。
+12. **接入 MCP + 手机端 UI 连贯度的准备方案**（2026-11-05）：
+    `docs/research/mcp-and-phone-ui-2026-11-05.md`。
+    - MCP 的裁决建议是 **Python 薄适配器只吃本仓 HTTP 总线**（stdio 起，第二阶段再
+      Streamable HTTP）：门禁/状态单源/QSO 落库都在 C++ 会话层，绕开它等于把 C3 那个
+      唯一差异点自己拆掉。协议现状按官方核过——2026-07-28 版已移除协议级会话与
+      `initialize` 握手、旧 HTTP+SSE 传输降级为 Deprecated，所以 rsba1-core 那份
+      server 的 `--transport sse` 和默认端口 8765（与本仓总线撞）都别照抄。
+    - 手机 UI 六条现场问题全部带行号，最重的两条是「面板页 10 个入口里 **7 个是模态
+      `exec()`**」和「**只有 2/5 页可滚**」；目标形态「单屏 + 抽屉」。
+      **这部分卡在没插手机**：UI 改动必须真机看一帧，所以本轮只做审计与方案，没动布局。
+    - 三个要拍的问题（工具面够不够 / 形态接受吗 / 谁先做）写在该文档第三部分。
+    - **MCP 那半已落地**（2026-11-15）：#50 M0/M1 骨架 + 只读三工具、#51 M2 总线写出口
+      修复 + 两击 PTT 门禁回归 + Python 写工具、#55 总线 `/api/state` 补链路活性字段。
+      **手机 UI 那半仍未动布局**（要真机看一帧）；但「瀑布图即调谐 + 单屏操作台」
+      的桌面侧前置已随 #58 落地，不再卡 PR 栈。
 
 ## 6. 构建与验证（本机环境）
 
 ```bash
 # 环境：MSVC 14.44（VS2022 BuildTools）+ Qt 6.8.3（D:/Qt）+ CMake/Ninja（VS 自带）
 cmd //c "build\msvc_build.bat radio-suite radio_tests radio_ft8_ui_tests"   # 仓内脚本，自己 call vcvars64
-QT_QPA_PLATFORM=offscreen cmd //c "build\run_ctest.bat"                     # 181/181（本栈分支；main 上少一截，栈里几条 PR 都没合）
+QT_QPA_PLATFORM=offscreen cmd //c "build\run_ctest.bat"                     # main 上 256/256（2026-11-16 在 3291ac2 实测）
 cmd //c "build\msvc_build.bat"                       # 至少要带一个 target，无参不给全量
 # 单测 exe 直跑要 Qt bin 在 PATH：PATH="/d/Qt/6.8.3/msvc2022_64/bin:$PATH" \
 #   QT_QPA_PLATFORM=offscreen ./build/tests/radio_ft8_ui_tests.exe "[ft8][ui]" -s
@@ -482,25 +515,66 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
 - 脚本注意：`.bat` 必须是 **CRLF**，否则 `^` 续行符失效（本轮踩过）；脚本里自带
   VS 的 CMake/Ninja 路径，不需要 vcvars。
 
-### GitHub 与 CI 现状（2026-10-29 更新，2026-10-31 补安卓栈，2026-11-05 按 refs 重核）
+### GitHub 与 CI 现状（2026-11-16 更新：11-15 清完栈，11-16 开出的四条已陆续落地）
 
 - 远端：`https://github.com/fe1iscurc0r/radio-suite`（public，GitHub 自动识别
-  **AGPL-3.0**），默认分支 `main`（现 `79f4b51` = PR #36 的 merge commit）。
+  **AGPL-3.0**）。11-15 那轮清栈把 open 归零过（46 合 14 关，见下面「11-15 清栈」），
+  **但归零只是那一刻的口径**：11-16 又开出四条，其中**三条已经合入 main**，
+  合前每条都是三平台 CI 全绿 + `mergeable_state=clean` + `removed=0`：
+  - **#62** `fix/ft8-panel-capture-failure` @ `a609b54` → merge commit **`31eaf8b`**。
+    FT8 麦克风采集失败写进**面板自己那一行**（N3 的静默失败：`flashStatus` 落在被面板盖住的
+    主窗顶栏，3 秒还自动清空，手机上根本看不见），13 文件 +595/−16，含
+    `evidence/2026-11-15-android-n1-n3/` 的真机读数、截图、拒绝链日志与两个可重跑探针脚本。
+  - **#63** `feat/frequency-keypad` @ `19095d2` → merge commit **`56025e6`**。
+    数字键盘输频（#97 第③条），8 文件 +296/−0；arm64 交叉编译并出过 APK。
+  - **#64** `fix/waterfall-axis-zoom` @ `ddc094d` → merge commit **`3291ac2`**。
+    瀑布刻度曾能印出 `-0.2k` / `24.07k`：`setZoom` 的跨度下限用「围绕中心外扩」，贴边窄窗
+    被推出 `[0,1]`；而刻度在 `paintGL` 里手写 `* 24.0f`，**没调用**已带单测的
+    `columnToAudioHz`——护栏守的是没在跑的那份函数。本条把两套算术并成一个口径。
+  - **#61** `docs/handover-stack-cleared` → merge commit **`b42b3f0`**。它是四条里最后落地的
+    一条；落地前这段原本写着「#61 还 open」，那句话连同 `3291ac2 = 当前 main` 一起被自己
+    的合并作废掉了——**这是本文件第 N 次栽在「把当下状态写死」**，所以从现在起
+    本文**不再写「当前 main = <sha>」**，要当前值请 `git rev-parse origin/main`。
+    它的 head 和增删行数同样故意不写：评审过程中的自证与纠错会反复推进分支，写一次过期一次。
+  - 合并核验口径：**不核 `merge^{tree} == head^{tree}`**——那条只在 main 没动过时成立，
+    连着合几条时后一条的 merge tree 必然同时包含前几条的改动。正确的核法是
+    按「PR 相对**它自己 base** 的差集」逐文件比对：该进的字节原样进了、PR 没碰的文件一个没动、
+    旧文件一个没丢。四条都过（`lost=0`、越界覆盖 0、PR 改动未落地 0）。
+  - **11-16 这一串的回滚点**：合并前 main = **`a8d1757125bcd13e33966167aeec757978df46f2`**。
+    倒着撤依次 `git revert -m 1 b42b3f0`（撤 #61）→ `git revert -m 1 3291ac2`（撤 #64）→
+    `git revert -m 1 56025e6`（撤 #63）→ `git revert -m 1 31eaf8b`（撤 #62）。
+    改写已共享历史要 force-push，**不做**。本 PR 自己的 merge commit 不在这里写死，
+    它是 `git rev-parse origin/main` 当时读出来的那个。
+- ⚠️ **本节是带日期的快照，不是「现在还剩几条 open」也不是「当前 main 是哪个 sha」的权威口径。**
+  要判存量一律按下面的 merge-base 规则逐条查，要当前 sha 就 `git rev-parse origin/main`——
+  上一轮「open = 0」和这一轮「3291ac2 = 当前 main」都是这么过期的。
 - **判「这条 PR 到底进没进 main」只用 `git merge-base --is-ancestor <sha> origin/main`。**
   不要看 PR 的 open/closed，也不要看 `merged_at`——两者都会骗人：
   - 11-02 23:13 有四笔消息带 `(local equiv)` 的**本地 merge commit** 落上 main
     （`2c4ea48`←#32 head `9bcb07a`、`1911970`←#33、`3b63e6f`←#34、`dcebfd7`←#35）。
     `9bcb07a` 本身叠在 #16→…→#23→#24…#31 那条链顶端，所以 `2c4ea48` **一笔把
-    #16–#32 的全部内容带进了 main**；GitHub 上 #17–#23 至今还 open，只是因为它们的
-    base 是已被消化的中间分支——refs 差还在，内容差没有。
+    #16–#32 的全部内容带进了 main**；GitHub 上 #17–#23 当时还 open，只是因为它们的
+    base 是已被消化的中间分支——refs 差还在，内容差没有。（这 7 条已于 11-15 关闭。）
   - #33/#34/#35 都有 `merged_at`，但当时合的是各自的 base 侧分支，离 main 还隔一层。
-  - **确实没进 main 的只有 #15**（`35570c7`，采集冒烟改测稳态口径），它仍 open。
-- **`main` 现在包含什么**（`79f4b51`）：安卓那条链的全部内容（#16–#35）+ 架构清理
+  - 当时**确实没进 main 的只有 #15**（`35570c7`，采集冒烟改测稳态口径）；
+    它的增量已在 11-15 经 #59 重挂落地，原 PR 随之关闭。
+- **`main` 现在包含什么**（`a8d175712`）：安卓那条链的全部内容（#16–#35）+ 架构清理
   （#36：`radio_session` / `radio_bus` / `radio_dsp` 独立成库、`MainWindow` 按域拆成
   `MainWindow.cpp` + `_actions` + `_panels` + `_android` 四个文件、PWA `apps/web/`、
-  频谱 SSE、CI-V over TCP 网关、会话层回帧判活性、瀑布图 30 fps + 双线性放大）。
+  频谱 SSE、CI-V over TCP 网关、会话层回帧判活性、瀑布图 30 fps + 双线性放大）
+  + MCP 工具链（#50 只读三工具、#51 写出口与两击 PTT 门禁、#55 总线链路活性字段）
+  + A3 串口对端 `SerialCivTransport`（#56）+ 频谱轴映射（#53）
+  + 开源 SDR 调研（#57）+ WASAPI 首帧延迟定案（#59）
+  + 快捷交互全家桶（#58：键盘调谐、瀑布点击/框选/滚轮缩放、峰值保持线、AX.25 FCS 位纠错）。
   拆分完整性核过：main 上 `MainWindow::` 定义 61 处，拆成四份后合计仍是 61。
-  本地口径 Qt 6.8.3 msvc2022_64：全量构建 + `ctest` **212/212**。
+  本地口径 Qt 6.8.3 msvc2022_64：全量构建 + `ctest` **256/256**
+  （2026-11-16 在 `3291ac2f9`（当时 main，#62+#63+#64 都已进）的独立 detached 工作树上
+  **实测**，27.99 s，工作树除 build 目录外干净）。历史口径供对照：11-05 是 212/212，
+  11-15 的 `a8d175712` 是 246/246。各分支单独量到的数：#62 = 248（+2 FT8 面板用例）、
+  #63 = 251（+5 数字键盘用例）、#64 = 249（+3 刻度/缩放窗用例）。
+  ⚠️ **单条分支的数不能当合并后的目标数**：那三条各自从 `a8d175712` 起，只带自己的增量。
+  合并后是 256 这件事上面写的是**实测值**，不是 `246+2+5+3` 的算术——这条线上我已经把
+  「算出来的数」当结论写过一次（当时写的是 253，漏了 #64 的 +3），所以这次先跑再写。
 - ⚠️ **`QT_NO_FAST_MOVE` / `QT_NO_FAST_SCROLL` 那套（#34）已从 main 撤掉**（经 #40）。
   它在真机上被证伪：设备上 `RSDBG fastmove=[1] fastscroll=[1]` 证明开关确实生效，
   屏幕左端那条滞后带一条没少；另外三条路（父控件/`window()->update()` 逐拍强绘、
@@ -527,15 +601,95 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
   现在用 `writeBeginChunked` + `writeChunk`，用例也改成断言
   `transfer-encoding: chunked` 且无 `content-length`（做过变异对照：换回旧写法就 FAIL）。
   另：`apps/web/app.js` 里的 `openSse()` 之前定义了却没被调用，现已接上启动。
-- **待合进 main 的**：#41（PWA 静态件补 `Cache-Control: no-store`；总线不带缓存头时
-  浏览器按启发式缓存旧 `app.js`，改完前端同端口刷新还在跑旧脚本，`ignoreCache`
-  的顶层导航都换不掉子资源——验前端改动时记得这一手）。
+- **最后一条旧待合件 #41 已于 11-05 合入**（PWA 静态件补 `Cache-Control: no-store`；
+  总线不带缓存头时浏览器按启发式缓存旧 `app.js`，改完前端同端口刷新还在跑旧脚本，
+  `ignoreCache` 的顶层导航都换不掉子资源——验前端改动时记得这一手）。
+  其后 11-15 清栈归零一轮，**再往后又开出上面 #61–#64 四条**（写这段时 #62/#63/#64 已合入、
+  #61 就是本条），所以「归零」是过程态、
+  不是终态。
 - **PR #1–#14 均已合并进 main**：一键发射编排（`272bc5d`）、旋钮/频差/亚音（`854bf42`）、
   50003 音频链（`5014831`）、APRS 全量工作台（`09222e4`）、WSJT-X UDP 接入（`9b3e9ac`）、
   QSO 直写 HamLog（`bef3eec`）、审查修复 + 算法优化（`f531346`）、50003 设备可选与诊断
   （`6d7040d`）、win deploy（`7073502`）、ft8_lib vendor（`4ff82d9`）、安卓工具链
   （`fff069f`）、AAudio 后端（`f4091f6`）、APK 打包（`5a08fa4`）；每次合并后 main
   推送 CI 三平台 success。
+
+#### 2026-11-15 清栈：9 条合入 + 11 条关闭（当时的口径；11-16 已被上面 #61–#64 推翻）
+
+授权口径是「全部合并」，但**字面意义的全合做不到**，先分诊再动手。判据三条：
+`ahead_by=0` ⇒ 空壳；PR 的 `files`/`additions` 是**对它自己的 base** 算的，堆叠 PR
+会严重虚高；`dirty` 要先解冲突并证明与本体意图等价。
+
+- **第一轮**（合前 main = `5f0b823aa`，445 blob）：
+  #52 `c18787f0e` → #53 `f6aa34294` → #51 `2487f145d` → #55 `847358b73` → #56 `08042ee63`。
+  合完 main 三平台 CI 全绿（ubuntu 13:43:11 / windows 13:47:14 / macos 14:14:37）。
+- **第二轮**（合前 main = `08042ee63`，453 blob）：
+  #60 `338dd8ec0` → #57 `49f565c5b` → #59 `1d43c1a65` → #58 `a8d175712`（455 blob）。
+  合完 main 三平台 CI 全绿（ubuntu 15:14:24 / windows 15:19:27 / macos 15:45:48）。
+- **回滚点**：第一轮前 `5f0b823aaea175978b52491f36cb878ed21f4dbf`，
+  第二轮前 `08042ee63eb3f6f70959933e32cf7e09040145d0`。
+  每笔合并都机器核过：`parents == [前一笔 main, PR head]`、合并前后 blob 集合
+  **lost = 0**（两轮各 4 笔 + 5 笔，无一例外）。
+- **关闭的 11 条**（关闭 ≠ 删除，11 个分支 ref 全部原地保留，逐个回读确认过）：
+
+  | PR | 分支 | 关闭理由 | 增量去处 |
+  |---|---|---|---|
+  | #17–#22 | ft8-mic-source / android-link-prefs / android-settings-persistence / mode-button-exclusivity / android-landscape-lock / android-paged-ui | `ahead=0 files=0`，纯空壳 | 内容早在 main |
+  | #43 | feat/serial-civ-transport | 被 #56 取代（A3 重复交付） | #56 |
+  | #15 | fix/wasapi-capture-measurement | behind=128 且冲突 | #59 |
+  | #23 | fix/android-touch-dialogs | 堆叠，15 文件里**代码增量 0** | #60（只搬 31 行文档） |
+  | #46 | docs/open-sdr-survey | 基线过期 | #57 |
+  | #47 | ui/quick-interactions | 基线过期 | #58 |
+
+- **「与 main 不同」≠「有 main 没有的东西」**——这轮最值钱的一条教训。
+  #23 的 compare 列出 15 个文件、`added apps/desktop/core/transport_tcp_gateway.cpp`，
+  看着像 main 缺文件；逐 blob 比完才发现 main 那份**逐字节相同**，`added` 是相对
+  旧 merge-base 说的。`WaterfallWidget` 与 main 完全一致，`MainWindow` 那条 include
+  是死代码。硬合会把刚合进去的 A1/A3 形态顶回旧版。**先比 blob，再看差异行是否真被用到。**
+- **CI 红先判基线过期，别急着改代码**：#46/#47 的红是继承的债。判据很硬——
+  把失败用例的 `file:line` 和该 PR 自己的 `files` 列表求交集，**不在列表里就不是它引入的**。
+  两条重挂到当前 main 后**零冲突**、立刻转绿，反证了判断。
+- **重挂交付的机器证明三件套**：① `git merge-file -p --diff3 head base main` 做可机检的
+  三方合并；② 逐行核「main 侧新增行」与「head 侧新增行」在合并结果里一条不少
+  （`difflib` opcodes）；③ 每个 blob 上传前算 `sha1("blob <len>\0"+bytes)` 与远端返回值对齐，
+  推完再 `GET /git/trees/<sha>?recursive=1` 证明文件集合没丢。
+  **干净的三方合并结果也必须落盘**，否则后续步骤会静默回退成 head 字节、把 main 的改动吃掉；
+  写盘一律 `open(..., "wb")`——Windows 文本模式会把 LF 变 CRLF。
+- #15 那处 HANDOVER 冲突是逐行解的，并证明与本体意图等价：intent −4/+13、
+  actual −4/+13、`extra_add=0 extra_rem=0`。两条重挂的代码件都做了**真实本地构建 + CTest**
+  （#58 → 246/246，#59 → 244/244），不是只靠 REST 自证。
+- **git 通道走代理是通的**：`git -c http.proxy=http://127.0.0.1:7890 -c http.sslBackend=openssl
+  fetch origin main` 成功。别再默认「只有 api.github.com 能用」而放弃本地验证——
+  能 fetch 就能开独立工作树真构建。本轮所有验证都在 detached 工作树里做，
+  用户工作区（`ui/quick-interactions` 上的未提交看板改动）全程未碰。
+- **副作用**：#97（瀑布图即调谐 + 单屏操作台）原来卡在 #47，现因 #58 落地而**解锁**。
+  11-16 按实际落地情况**拆成三段，别再当一整件重做**：
+  - **① 瀑布图即调谐 —— 已在 main**（随 #58 / `a2ddad0`）：`freqPicked`、`setZoom`、
+    滚轮以光标为中心缩放、左键框选放大、双击复位、峰值保持线。
+    ⚠️ 但 #58 落地时**留了一个双口径缺陷**，由 **#64**（merge `3291ac2`）修掉：刻度在
+    `paintGL` 里手写 `(zoom_lo + zspan*k/4) * 24.0f`，没调用已带单测的
+    `spectrum_axis::columnToAudioHz`（生产侧 include 数为 0），于是「上界永远 fs/2」这条护栏
+    守的是没在跑的函数；叠加 `setZoom` 的「围绕中心外扩」在贴边窄窗上算出 `[0.987, 1.003]`，
+    刻度真能印出 `-0.2k` / `24.07k`。教训已进记忆：**给纯函数写了单测，就得确认生产代码
+    真的 include 了它**，否则测试是摆设。
+    ⚠️ 本地分支 `ui/quick-interactions`（= 已关闭未合的 #47）是**作废旧基**，但作废的证法
+    要说准：它触及的 15 个文件里 **14 个与 main 逐字节相同**，唯一有差异的
+    `bus_server.cpp` 是 **main 比它多** +40/−9（#55 的链路活性改动），不是分支自己独有的东西。
+    而 `git cherry origin/main ui/quick-interactions` 按 patch-id 仍把三条全报成「不在 main」——
+    因为 #58 是重挂改写过的。**所以判「重挂落地」这类事不能只看 patch-id，要看文件内容。**
+    **别删这条分支**：主工作树 `D:/my git/radio-suite` 正 checkout 在它上面，且带着未提交的
+    看板面板 WIP（`kanban_panel.{h,cpp}`、`test_kanban_ui.cpp` 及 4 处 CMake/MainWindow 改动），
+    删分支或 clean 会毁掉那份在制工作。新工作一律另建 worktree 从 `origin/main` 起。
+  - **③ 数字键盘输频 —— 已合入 main**（#63 → merge `56025e6`）：手机点 `freq_edit_` 会弹
+    系统软键盘、横屏下盖住频率区（看不见当前频率＝盲调），改成自建 12 键、Hz 左移进位；
+    Android 上把输入框设成只读从源头堵住软键盘。**真机手感仍未验**（设备被别的会话占着）。
+  - **② 六行单屏操作台 —— 没做**，整页重排必须真机看一帧，不适合盲改。
+  同一轮还记下两个真机事实：**N1 的「约 70 秒停收」已定因为是屏幕休眠**（休眠态 ICMP
+  12 发 0 收；亮屏态 60 发 60 收、单播连发 110 秒包一路进内核 `rx_queue` 0→214016 字节，
+  链路上没有那道墙），根证据在 #62 的 `evidence/2026-11-15-android-n1-n3/n1-rootcause.json`；
+  由此暴露的**监听期缺 `WifiLock` + `PARTIAL_WAKE_LOCK`** 是真缺口，锁屏挂机就静默失效。
+  **N2（CI-V over TCP 端到端）仍卡在 PC 入站防火墙**，等拍板：限定入站规则（验真 Wi-Fi）
+  vs `adb reverse`（不动防火墙但绕开 Wi-Fi 段，结论必须写明）。本轮没动过任何防火墙设置。
 - **CI 三平台全绿**只对 `main` 成立；`feat/arch-cleanup` 在 bus 独立成库后曾连续 5 次
   全红（run 102–106），成因见上面那条，修在 #38。
 - 推码注意：本机 **git 协议到 github.com:443 常不通**（api.github.com 通）。
@@ -556,6 +710,233 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
   在 Clang 报 narrowing，须 `static_cast<uint8_t>`；③ 类内默认成员初始化器
   （`SimConfig`）不可作类外默认实参，须重载。
 
+### 2026-11-30 加段：WO-276 P1-b / P2 / P2-b（OnAir 接入与 IQ 宽带首用）
+
+- **合并序列**（时间正序）：#84 证据基线 → #85 P1-b 可读性层 → #86 P2 IQ 源层
+  → #87 P2-b 主窗接线。合并提交：#85 `ea188ef`、#86 `991a05d`、#84 `8f68e58`、
+  #87 `77ec4e5`（`git merge-base --is-ancestor <sha> origin/main` 自查）。
+- **内容**：
+  - **#85**：瀑布可读性层——dB 网格/标尺、RBW（用真实 FFT 点数）、色标、
+    时间轴、频率采样率口径、hover 光标读数；实窗截帧在
+    `evidence/2026-11-30-readability/`。全量 287/287。
+  - **#86**：IQ 源层——`libs/dsp` 的五格式转换（cu8/cs8/ci16/cu16/cf32，大小端）
+    + SigMF `core:datatype` 映射 + 双声道 WAV 当 IQ；`apps/desktop/iq` 的
+    `IIqSource`/`IqFileSource`/`RtlTcpSource`/`rtl_tcp_proto`。**rtl_tcp 线协议**：
+    12 字节 `RTL0` dongle info（BE）+ 5 字节 `{cmd,param(BE)}` 命令 + 裸 cu8 数据流
+    （无分块头，事实取自 osmocom rtl-sdr `src/rtl_tcp.c`，未复制代码）。
+    验收③幂等：合成 cs8 连跑 3 次逐 bin 浮点全等。
+  - **#87**：主窗接线——设置 `iq/source`（`file:<path>` / `rtl:<host>:<port>`）
+    或命令行 `--iq-file/--iq-rtl/--iq-rate/--iq-center/--iq-off`（写入设置，持久）；
+    30 fps 按墙钟预算拉块 → `IqSpectrumAnalyzer` 2048 点复数双边谱（fftshift，
+    满幅复指数 = 0 dB）→ 1024 显示列 → 原瀑布管线；`WaterfallWidget::setRfCenter`
+    让横轴/光标改标 RF MHz（`spectrum_axis::columnToRfHz`，列 0 = 中心 − fs/2，带单测）。
+    点击谱区在 IQ 模式只报频率、不联动调谐。全量 299/299。
+  - **验收①同源对照**：`files.on-air.dev` 的 dmr.cs8（2.4 MS/s @ 422.082 MHz，
+    md5 `bac29c41119c62b77057504b6017419c`，二进制不入库）喂两侧：
+    我们 `--iq-file … --iq-rate 2400000 --iq-center 422082000`，OnAir
+    `--file … --rate 2.4 --freq 422.082 --dvb --shot … --shotdelay 10`
+    （`--rate/--freq` 必须在 `--file` 之后，`--file` 会重置成 10 Msps）。
+    截图与对照表在 `evidence/2026-11-30-iq-ui/`：突发位置一致；**dB 绝对口径不同**
+    （我们 = 满幅复指数 0 dB 的幅度谱，OnAir 按其显示口径），只比形状/位置/底噪起伏。
+  - **未验（显式）**：验收② rtl_tcp 真硬件 30 分钟无丢块（无电视棒，仅假服务器往返）；
+    IQ 视图下的 hover 截帧；手机端 IQ 入口。
+- **当日 CI 口径**：Linux 腿全绿；本机 MSVC 14.44 + Qt 6.8.3 构建并通过全部用例
+  （与 Windows 腿同构）；当日 GitHub Actions 池退化——macOS 腿多轮卡在 Build
+  30–60 min 不返回、Windows 单腿 50 min+，故 #84/#85/#87 按「本机同构构建 +
+  Linux 绿」合并，#86 三腿全绿后合并；main 侧 CI 会随后补跑。
+- 用法一行：`radio-suite.exe --mock --iq-file "D:\…\dmr.cs8" --iq-rate 2400000
+  --iq-center 422082000`；电视棒：先起 `rtl_tcp`，再 `--iq-rtl 127.0.0.1:1234`；
+  `--iq-off` 清除持久化设置。
+- **回滚点**：本段合并前 main = `8f68e58`（#84 合并之后）。倒序撤：
+  `git revert -m 1 77ec4e5`（#87）→ `git revert -m 1 8f68e58`（#84）→
+  `git revert -m 1 991a05d`（#86）→ `git revert -m 1 ea188ef`（#85）。
+
+### 2026-11-30 续：WO-276 P3 / P4 / P5（模式注册表、信号工作台、扫描器）
+
+- **合并序列**：#90 P3 → merge `3e108ad`；#91 P4 → merge `1844102`；
+  #92 P5 → merge `53e8f19`。三个 head 都用 `merge-base --is-ancestor` 逐个实证在 main。
+- **P3 模式注册表**：`apps/desktop/modes/mode_registry.*`（稳定 id/族/动作/带宽/
+  采样率/默认频率/测试信号，运行时 register/unregister、重复/空 id 拒绝）。内置 6 个
+  CI-V 模式 + FT8/APRS/SSTV/DTMF/CW 五个工作流；`buildModeRow()` 与五个工作流大按键
+  改从表生成，`MainWindow::activateMode(id)` 薄适配原有面板/对话框。dummy
+  `ModeAction::None` 且无 `civ_mode`，只登记表就由同一按钮工厂生成（`[ui][modes]`）。
+  全量 **304/304**；实窗点 FM→`FM/0`、点 FT8→独立面板。
+- **P4 信号工作台**：`dsp/digital_signal.*` 合成 BPSK/QPSK；
+  `dsp/signal_quality.*` 用二阶/四相相位增量测频偏、矩估计 + 45° 候选旋转消歧，
+  输出 EVM/SNR/相位误差/锁/0..100 质量分/星座点；`app/constellation_widget.*` +
+  `app/signal_workbench.*` 提供可调工作台，主窗状态栏入口。全量 **311/311**；
+  实窗 QPSK 四簇、质量分 91.7、SNR 27.6 dB、频偏 999.6 Hz、EVM 4.2%。
+  证据 `evidence/2026-11-30-signal-workbench/`。
+- **P5 扫描器**：`dsp/iq_scanner.*` 一次 FFT 后按预设信道积分功率/噪声底 SNR/峰值；
+  `app/scanner_workbench.*` 选 IQ 文件、设采样率/中心、编辑预设信道，表格出结果，
+  主窗状态栏入口。全量 **314/314**；实窗 A/B 双音打勾、empty 2.2 dB 不检测、
+  outside —。证据 `evidence/2026-11-30-scanner/`（含 8 KB cs8 样本，md5
+  `d434fcab7e46cfd3176eaf9e8544b234`）。
+- **未验**：P4 实时 IIqSource/盲定时/自适应载波；P5 APRS 地理地图复用/实时 rtl_tcp/
+  自动跳频；手机端入口均未接。WO-277 USB 串口仍待离线骨架与实物验收。
+- **CI 口径**：本机 MSVC 14.44 + Qt 6.8.3 全绿；Linux 腿全绿；当日 Actions 池
+  仍有 macOS 排队/Windows 单腿 50 min+ 的退化，#90/#91/#92 按「本机同构 + Linux 绿」
+  合并，main 侧 CI 随后补跑。
+- **回滚点**：本段合并前 main = `1ee8a51`。倒序撤：
+  `git revert -m 1 53e8f19`（#92）→ `git revert -m 1 1844102`（#91）→
+  `git revert -m 1 3e108ad`（#90）。
+
+### 2026-12-16 续：WO-275 L7 引擎升版（PR #94）+ WO-276 P4/P5 实时化
+
+- **触发**：上游 rigplane-core 回复我们的 `#4352` / `#4340`。复测确认 **#4352 已在
+  `3.6.5` 修复**（同工装 A/B：b20 退出码 2 卡三条路径；3.6.5 约 12.6–13.1s 开
+  `/healthz` 200），源码依据 `startup_critical_path()` 已 slot-aware（MOR-5291）+
+  TX_STATE critical 空集（MOR-4456）。`#4340` 裁决：MCP 欢迎进上游（optional extra、
+  走既有 command path、能力派生工具表、无硬件测试）；mailslot/`UtyCtrl.dll` 拒收
+  → 定性为「归属明确」，留 rsba1-core 自持 + 版本哨兵。
+- **L7 落地（#94，merge `28405af`）**：`tools/upstream/` 四件工装（gate_probe /
+  ws_probe / toml_probe / make_scope_v2_fixtures，自持 mock，不 import 上游测试文件）；
+  scope **v2** 56B 帧迁移 + 订阅握手（`apps/spike/scope_wire.*`，fixture 由上游
+  `encode_scope_frame_v2` 生成）；ws 通路去 `subscribe`、指标 3 改 response-id 关联；
+  版本哨兵 `apps/spike/sidecar_compat.*`。**关键认知修正**：rigctld 后端无 scope 源、
+  无音频流 → WO-274 指标 1/2 **从来不是被 #4352 卡的**，升版不解决，仍需 LAN + 真机。
+- **W7.4a**：IC-705 内存写通道按 **2026-10-28 真机捕获帧**重写——形状
+  `地址(组2B+信道2B BCD) + select + 块47×2 + 名16`，旧 26 字节块真机会 NAK；
+  金标准单测 `tests/test_memory_record.cpp` 断言与真机被 ACK 的 122 字节帧逐字节相等。
+  语义变更：写侧把「未设」解析成电台默认（88.5 Hz / DTCS 023），**读回带已解析值**；
+  `MemoryChannel` 的 tone 字段由 Hz 改 **centi-Hz**（Hz 整数会丢 0.5 Hz），`scan` 字段删除。
+- **P4/P5 实时化（本次）**：新增 `app/iq_live_feed.{h,cpp}` + `tests/qt_test_gui_app.h`；
+  信号工作台与信道扫描器各加**源选择**（合成/文件 ↔ 实时），实时档下采样率框禁用
+  （由源决定，避免"看着改了其实没改"）。判据：`[iq][live]` 6 用例 31 断言，含
+  「合成 QPSK → 切块 → 实时核 `pump(dt)` → 分析仍 LOCK 且质量分 > 50」；全量 **333/333**。
+- **P5 自动跳频/驻留**：纯策略 `app/scan_hop_policy.*`（时间注入，可离线断言）+
+  `IIqSource::tuneTo()`（默认不支持返回 false；`RtlTcpSource` 仅流态下发 `0x01`，
+  **成功才改 center 口径**）+ 扫描器 UI「自动跳频 / 驻留 ms」。规则：带内取 SNR 最高者
+  驻留、**驻留期内不抖**（别处冒出更强信号也不换，到期才重判）、无占用按预设顺序轮询并回绕、
+  全带外则明说无目标。UI 在源不支持重调时标题写「未跳频」，不许假装调过。
+- **P1 specwin 对齐 + P5 地图复用（2026-12-17，PR #97，merge `6df9b87`）**：`libs/dsp/dsp/specwin.h`
+  移植 OnAir specwin（5 窗 unit-RMS + ENBW 表，上游 `d751df2`，NOTICE/licensing 登记）；
+  `IqSpectrumAnalyzer::setWindowType()` 接入——**窗型换、读数口径不变**（相干增益 dBFS，
+  满幅复指数仍 0 dB，防止 UI 量程连锁变动）。flat-top 半 bin 扇贝下幅度 ±0.05 dB 金标准。
+  bin→列抽稀与峰保语义已确认一致，P1 判定不再欠逐 bin 移植；zoomfft/CIC 大件不并。
+  教训：`using X;` 不能指命名空间（C2873），测试里用 `namespace sw = ...` 别名并放文件作用域。
+- **P5 APRS 地图复用（2026-12-17，同分支）**：信道行可选尾部「纬度 经度」
+  （越界整行不收）；扫描器「在地图上标注」按钮 → `AprsMapWidget::ScanMarker`
+  标注层（命中橙环/未命中灰虚线环，独立于台站层）；无地图时按钮禁用不装能。
+  `radio_ui_tests` 因此补链 `aprs_map.cpp` + `radio::aprs_db`（又是"测试目标必须
+  同编生产文件"那条坑）。判据：`[ui][scanner]` +4 用例，全量 **348/348**。
+  判据 `[hop]` 7 用例 37 断言；全量 **340/340**。
+- **W7.5a sidecar 生命周期（2026-12-17，`feat/wo275-sidecar-lifecycle`）**：新增
+  `apps/desktop/engine/`——`sidecar_plan.{h,cpp}` 纯逻辑（`web --listen/--port` 拼装、
+  `/healthz` 解析区分「非 JSON / status 非 ok / 缺字段 / ok 无版本」）+
+  `sidecar_launcher.{h,cpp}`（QProcess 拉起、QNAM 轮询、deadline 落 Failed 带原因、
+  `stop()` terminate→kill 回收；**attach 模式绝不 kill 别人的进程**；运行中改配置显式拒绝）。
+  版本达标判定仍交 `apps/spike/sidecar_compat`，本层只如实报版本。判据：`[sidecar]`
+  7 用例 39 断言（假 `/healthz` 用 QTcpServer 现搭，CI 无需装 rigplane），全量 **355/355**。
+  主程序 UI 集成未接（另一刀）；真机 `rigplane web` 起停留人工验收。
+- **W7.5a 第二刀（2026-12-17，`feat/wo275-sidecar-ui`）**：哨兵 `sidecar_compat.{h,cpp}`
+  从 `apps/spike/` **上移到 `apps/desktop/engine/`**（`radio::spike`→`radio::engine`；
+  出现第二个消费者后基线常量只能有一处真相），spike 改 `target_link_libraries(radio::engine)`、
+  `radio_tests` 改编译路径，行为不变。新增 `app/sidecar_dialog.{h,cpp}` + 主窗状态栏
+  「引擎」按钮：四字段（设置键 `engine/rigplane_python`、`engine/rigplane_args`、
+  `engine/port`、`engine/attach`）+ 启停 + 状态/版本/告警。四条纪律各钉用例：
+  **打开不自动启动**、**attach 档 `program` 强制置空（故绝不回收别人进程）**、
+  **版本不达基线或未上报版本都必须告警**、**关窗即回收不留孤儿**。
+  判据：`[sidecar]` 13 用例 76 断言，全量 **361/361**；spike 目标仍编过（`BUILD_ENGINE_SPIKE=ON`）。
+  取舍：**面板生命周期 = 进程生命周期**（v1）；要"关窗仍在跑"须另设托管位置，
+  别把进程挂在 QDialog 上。
+- **同一刀的两次真发现**（都值得接手人知道）：
+  1. **纯单测全绿 ≠ 能用**：拿本机真 rigplane 3.6.5 跑我们拼的 argv，第一版默认参数
+     直接 `Error: rigctld backend requires --host.` 退出码 1。补齐 `--host/--control-port`
+     后 **12.70s `/healthz` 200、version 3.6.5**。教训：涉及外部 CLI 的拼装，必须真跑一次。
+  2. **桌面测试此前没有设置隔离**：面板存设置 → 同一测试二进制里前序用例把旧默认值
+     落进 HKCU 注册表，后序用例读到脏值随机失败。已加 `RADIO_SUITE_SETTINGS_DIR`
+     （设了就走该目录 ini），测试里 `isolateSettings()`。与 `RADIO_SUITE_APRS_DB`/`RADIO_SUITE_APRS_TILES` 同风格。
+  3. **条件链接块的位置会静默改变结果**（CI Windows 才暴露，本地全绿）：我把
+     `if(TARGET radio::engine) target_link_libraries(radio-suite …)` 插在了
+     `if(TARGET radio::bus)` 块**内部**。本地 Qt 装了 HttpServer 所以 bus 存在、看不出问题；
+     CI Windows 的 Qt 无 `Qt6::HttpServer` → `radio::bus` 不存在 → 整个块被跳过 →
+     engine 也没链上 → `LNK2019: unresolved radio::engine::SidecarLauncher`。
+     **新增可选依赖的 `if(TARGET …)` 一律放顶层，别嵌在别的可选块里。**
+     复现手法（值得记）：`-DCMAKE_DISABLE_FIND_PACKAGE_Qt6HttpServer=ON` 单独开一个 build 目录，
+     就能在本地复刻"无 bus"的 CI 形态（本次 337/337，bus 相关目标自然缺席）。
+- **W7.5a 第三刀：数据通路（2026-12-17，`feat/wo275-sidecar-data-path`）**：
+  `engine/sidecar_client.{h,cpp}`（WS 命令信封 + REST 快照，纯函数解析全部单测）+
+  面板「数据通路」段（连接/断开、频率/模式/PTT 快照回显、PTT 断通路先放手）。
+  三个新踩的坑（都值得记）：
+  1. **Qt 头不能 include 进自己的 namespace**——我一度把 `<QWebSocket>` 写进
+     `namespace radio::engine {` 内，报出 `radio::engine::QHttpHeadersPrivate`
+     这类鬼错误（Qt 内部类型被拽进我们的 ns）。
+  2. **假 HTTP 服务不能抢着断连**：写完就 `disconnectFromHost` 会被 QNAM 记成
+     `RemoteHostClosedError`；发 `Connection: close` 却不断连则 QNAM 等服务端关
+     直到超时。正解：不带 close 头也不主动断，QNAM 收满 Content-Length 自己收尾。
+  3. **假 sidecar 的 WS 和 HTTP 是两个端口**，而真 sidecar 同端口——
+     `SidecarClient::connectTo` 因此加 `http_port` 覆盖参数（默认同端口）。
+     第一版拿 WS 端口发 HTTP，请求打进了 QWebSocketServer 里石沉大海，
+     症状是"回包永远不来"，差点误判成 QNAM 环境问题。
+  4. **CI 两级 Qt 差异要记全**：apt Qt 6.4.2 缺 `QWebSocket::errorOccurred`（6.5 才有，
+     已按 `QT_VERSION` 分支）；install-qt-action 默认**不装 addon 模块**，`qtwebsockets`
+     要显式 `modules:`——此前没人发现是因为 spike（唯一 WebSockets 消费者）默认不编，
+      CI 一直没碰它。**给 CI 加新 Qt 模块依赖时先看 install-qt 的 modules 参数**。
+- **⚠️ 我自己在 #100 引入的 Android 回归（2026-12-19 修复，务必当反面教材）**：
+  `sidecar_client.h` 无条件 `#include <QWebSocket>`，而 Android 的 aqt Qt 6.7.3 套件
+  **不带 qtwebsockets 模块** → `sidecar_dialog.cpp` / `MainWindow_panels.cpp` 在
+  `build-android` 里直接 `fatal error: 'QWebSocket' file not found`，**main 上的
+  Android 构建已经坏了几天**。为什么 CI 没抓到：`ci.yml` 只有 ubuntu/windows/macos
+  三平台矩阵，**没有 Android job**——三平台全绿对 Android 一字不证。
+  修法（照本仓 `RADIO_SUITE_HAVE_BUS` 既有惯用法，不再"缺模块就整个 return"）：
+  `engine/CMakeLists.txt` 分层可选——`Core+Network` 就编 plan/compat/launcher，
+  只有 `TARGET Qt6::WebSockets` 存在时才追加 `sidecar_client.cpp` 并
+  `target_compile_definitions(radio_engine PUBLIC RADIO_SUITE_HAVE_SIDECAR_WS=1)`；
+  面板里 WS 段、`client()`、host 之外的通路字段全部 `#ifdef` 包住；
+  「引擎」入口在无 WS 套件里**不出现**（手机端起停本机 Python 无意义，
+  只连远端 attach 才有价值，而 attach 需要 WS——不给半残面板比给了更诚实）。
+  **规矩：任何新增 Qt addon 模块依赖，先问"哪些套件不带它"，并让
+  `build-android` 至少跑一次 `cmake --build --target radio-suite`。**
+- **手机端改进（2026-12-19，`feat/android-parity`）**：
+  1. **面板页补 `wrapScroll`**——`buildAndroidUi` 里其余四页都套了滚动容器，只有
+     面板页是 `pages_->addWidget(page)` 直接塞。入口从 10 涨到 13–14 个（3 列 = 5 行），
+     而 §9.11 C1 真机实测可用区只有 **843×376dp** → 最后几行必被裁，正是 C1
+     「按键被裁」原始症状的复发点。
+  2. **扫描台 / 信号工作台入口**进 `buildBigButtons`（桌面状态栏有、手机**没有状态栏**，
+     所以这两个工作台此前在手机上完全进不去）；`ScannerWorkbench` 与桌面同口径把
+     APRS 地图传进去，预置信道落点可在图上标注。
+  3. **`SidecarDialog` 加 host 字段**（设置键 `engine/host`，默认 127.0.0.1）——
+     `SidecarSpec.host` 早就存在但面板从不设置，等于写死本机；手机端只能连
+     **局域网里另一台机器上的 rigplane**，没有这个字段通路就是废的。
+     `sidecarSpecFromFields` 空白 host 回落 `127.0.0.1`（空串会拼出
+     `http://:8490` 这种难查 URL）。
+  4. 顺带核实并**纠正了我自己的一个误报**：`sat_big_btn_`（L532）创建+connect 却
+     从不进 `return`/布局，我最初判为"卫星入口在手机上不可达"——**错**，卫星有独立
+     页签（`pages_` 第 6 页）可达；它是死代码残留而非入口缺失。本轮不夹带无关清理，
+      记为挂账（未 show 的隐藏子 widget，无害）。
+   5. 本轮我自己另外犯的**两个操作错**（都靠"动手后回看证据"才抓住，别重复）：
+      - **注释里写死没核实的构建参数**：我先在 `tests/CMakeLists.txt` 断言"Android 是
+        `BUILD_GUI=OFF`，`radio_ui_tests` 不进 Android 树"，实际脚本里是
+        `-DBUILD_GUI=ON -DRADIO_SUITE_BUILD_TESTS=OFF`（测试被显式关掉，因为 Catch2
+        在 Android 编不过）——结论碰巧对（该目标不在 Android 树），**理由是编的**。
+        写注释引用构建参数前先 `Select-String` 一遍真参数。
+      - **`Remove-Item build -Recurse` 误删被跟踪脚本**：为重做桌面配置直接删目录，
+        而 `build/` 里跟踪着 `android_configure.bat`/`android_build.bat`（更早我找不到
+        `qa_ui_invariants.ps1` 也是这个原因，还被误判成"脚本不存在"）。已 `git checkout`
+        恢复。删目录前先看 `git status`，跟踪文件在里头就该走恢复而不是删。
+   验证矩阵（三形态，本地实测）：
+  | 形态 | 构建 | ctest |
+  |---|---|---|
+  | 桌面带 WebSockets | 0 error | **367/367** |
+  | 桌面 `-DCMAKE_DISABLE_FIND_PACKAGE_Qt6WebSockets=ON` | 0 error | **337/337**（WS 用例按守卫自动排除） |
+  | Android arm64 交叉（`build/android_configure.bat` + `--target radio-suite`） | exit 0 | 产物 `libradio-suite_arm64-v8a.so` 30.5 MB，ELF `e_machine=0xB7`（真 AArch64） |
+  **仍未验**：手机真机上这些入口的可见性/可点性（Gate C 要求 dumpsys 实测，需你装 APK）；
+  Android 若要真用 sidecar 通路，得给 aqt 6.7.3 套件补装 `qtwebsockets` 模块
+  （一次性环境动作，未擅自执行，见挂账）。
+- **CI 挂死教训（#97）**：新增地图用例触发真实 OSM 瓦片请求，把 Windows 的 Test 步骤
+  挂死 55 分钟（同仓其它 run 正常，故不是 runner 抖动）。正解是用本仓既有
+  `RADIO_SUITE_APRS_TILES=off` kill switch；**测试一律不许碰外网**。
+- **新踩的坑（已记进 WO-276 §2b 与本段）**：一个测试二进制里多个 TU 各写
+  `static QApplication app(...)`，随机顺序下会建第二个 QApplication → `0xc0000409`
+  fastfail。正解是 `qtTestGuiApp()` 复用 `qApp`。
+- **未验**：真机 v2 scope 报文（上游 LAN sim 对 `0x27` NAK）；WO-274 指标 1/2；
+  W7.4a 的「真机写→读回→清空」终验门；P2 电视棒空口 30 分钟；**自动跳频的真实生效**
+  （`tuneTo` 只验到命令下发与口径一致，没电视棒验证电台真的换了中心频）。均因**本机无可连硬件**。
+- **上游沟通**：`#4352` / `#4340` 的回复**尚未发**（按师傅节奏攒到 lane 收尾，且非本仓
+  issue 评论需另纸批准）。
+- **回滚点**：本段合并前 main = `28405af`。
+
 
 ## 7. 已知坑（省接手人时间）
 
@@ -569,7 +950,10 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
    `find_package(Qt6 COMPONENTS HttpServer)` 不置 _FOUND，用
    `find_package(Qt6HttpServer)`；API 与 6.4 差异大（`bind(QTcpServer*)`、
    `QHttpHeaders.value()`、双参构造 (mimeType,data)）。
-5. **WASAPI**：见 §6/文档。
+5. **WASAPI 采集「丢样」是首帧延迟**：`start()` 后首回调要 0.44–0.51 s 才到
+   （共享模式初始化），此后帧间隔恒定 20.0 ms。任何按墙钟算样本预算的测量都会
+   被这 0.5 s 压出"缺样"假象（2 s 窗口 57%、6 s 91%、15 s 97%）。测采集必须
+   丢预热再测稳态，见 `docs/notes/audio-capture-wasp-diagnosis.md`。
 6. **截图 DPI**：本机 150% 缩放，截图脚本必须 `SetProcessDPIAware`，否则只截到
    窗口左上 2/3（曾因此误判 UI 缺控件）。UIA 枚举比视觉模型可靠。
 7. **亚音两套载荷别混**：`0x1B 0x00/0x01` 是频率
@@ -654,6 +1038,13 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
     别赌下标顺序。**MainWindow 不在任何测试目标里**，这类控件不变量目前只有实窗证据
     （UIA 读 `selected`），要落成用例得先把 app 源文件编进一个 offscreen 测试目标。
 
+20. **`libsgp4::Tle` 构造时就会校验 69 列**——拿 `"1 1"` / `"2 1"` 当占位串，会在成员初始化那一刻直接抛 `TleException("Invalid length for line one")`。卫星页与跟踪器都吃过这一刀（2026-11-21 修成 `std::optional<libsgp4::Tle>`，未选中前为空）。凡是「先占位后替换」的对象，别挑一个自带校验的构造函数去占位。
+
+21. **Git Bash heredoc 写 .bat 会把 `>nul` 改写成 `>/dev/null`**：`call vcvars64.bat >nul 2>&1` 的重定向被换掉后 cmd 找不到该路径，vcvars 没执行，编译立刻报标准库头缺失（`qglobal.h(13): C1083 type_traits`）。批处理一律用写文件工具生成。同批装包坑：`pm install` 前后都比设备 `base.apk` 与构建产物的 md5，不一致就是装了旧包（2026-11-22 因此误判过一次「卫星页没进包」）。
+22. **链路活性只能用单调时钟**：`replyAgeMs`/`refreshLinkLiveness` 曾用墙钟，NTP 或 VM 挂起回拨时「tick 判死用的 now」与「请求时现算 age 的 now」会自相矛盾（`test_bus_link_health.cpp:186` 偶发失败，本机实测到一次会话里日期跨了几天）。已改 `steady_clock`（`session.cpp` 的 `monoMs()`，+1 避开 `last_rx_ms_==0` 的「从未收到」哨兵）；PTT 剩余秒数仍按墙钟。Linux + Qt 6.10 GUI 构建下 bus 用例 30/30。
+23. **FetchContent 的 git clone 在这台机上要先设 `HTTPS_PROXY`**（2026-12-17）：新 worktree 首次 configure 拉 Catch2/pocketfft 直接 `fatal: unable to access`——git 不走系统代理，而 REST 通道（.NET）走。设 `$env:HTTPS_PROXY='http://127.0.0.1:7890'` 后 configure 一次过。这与推送时的 `-c http.proxy` 是两件事：前者影响 FetchContent，后者只影响 `git push/fetch`。
+24. **驱动 QNAM / QTimer 的测试必须先拿 app 实例**（2026-12-17，`test_sidecar_engine.cpp`）：本仓测试靠 `qtTestGuiApp()` 复用同一 `QApplication`。少了它，`QTcpServer::listen()` 成功、请求也发得出，但 `QNetworkReply::finished` 与 `QTimer` 超时**一个都不触发**，症状是"每个 `waitUntil` 都耗尽超时"，极易误判成实现 bug。纯函数用例不需要；一旦碰网络或定时器就必须加。
+25. **Qt socket 不能随手丢进裸 `std::thread` 里当服务端/客户端跑**（2026-11-30 踩穿）：线程没有 QEventDispatcher 时，`QTcpServer` 在 `listen()` 阶段建的 `QSocketNotifier` 会失效——客户端 TCP 已 `connect` 成功，服务端 `newConnection` 永不触发；即便补一个 0 ms `QEventLoop` 预热把 accept 救活，工作线程里的写缓冲仍可能不落地（对端 3 s 收不到 12 字节）。正解是**异步 open + 单线程 `processEvents` 泵**（`RtlTcpSource` 即此形态：open 只发起连接，RTL0 握手在事件循环里完成并 emit `opened()`），测试与产品同用一个线程模型。另：带消费语义的 `pumpUntil` 谓词在循环判定后不要再多调一次（会把已排空的 `readBlock()` 调成假阴性）。
 ## 8. 工单脉络
 
 | 单 | 主题 | 交付 |

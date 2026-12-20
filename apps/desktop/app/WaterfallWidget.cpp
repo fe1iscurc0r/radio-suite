@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "app/WaterfallWidget.h"
 
+#include "app/spectrum_axis.h"
+
 #include <QColor>
+#include <QDateTime>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QSurfaceFormat>
@@ -37,6 +40,7 @@ const char* kWaterfallFrag = R"GLSL(
 precision mediump float;
 #endif
 uniform sampler2D uTex;
+uniform sampler2D uLut;  // 256×1 色标 LUT（app/waterfall_colormap 生成）
 uniform float uRowOff;   // 环形纹理：屏幕底边对应的归一化行号
 uniform float uX0;       // 显示缩放：屏幕左缘对应的归一化列（0..1）
 uniform float uX1;       // 显示缩放：屏幕右缘对应的归一化列
@@ -44,12 +48,7 @@ varying vec2 vUv;
 void main() {
   float u = mix(uX0, uX1, vUv.x);
   float t = texture2D(uTex, vec2(u, fract(uRowOff + vUv.y))).r;
-  t = pow(t, 0.75);      // 伽马提亮暗部
-  vec3 c;
-  c.r = clamp(1.5 - abs(4.0 * t - 3.0), 0.0, 1.0);
-  c.g = clamp(1.5 - abs(4.0 * t - 2.0), 0.0, 1.0);
-  c.b = clamp(1.5 - abs(4.0 * t - 1.0), 0.0, 1.0);
-  gl_FragColor = vec4(c * 0.95, 1.0);
+  gl_FragColor = vec4(texture2D(uLut, vec2(t, 0.5)).rgb, 1.0);
 }
 )GLSL";
 
@@ -69,6 +68,7 @@ void main() { gl_FragColor = uColor; }
 }  // namespace
 
 WaterfallWidget::WaterfallWidget(QWidget* parent) : QOpenGLWidget(parent) {
+  setMouseTracking(true);  // 光标读数需要未按键的 hover
   row_.assign(kTexW, 0);
   line_db_.assign(kTexW, db_floor_);
   peak_db_.assign(kTexW, db_floor_);
@@ -89,6 +89,7 @@ WaterfallWidget::~WaterfallWidget() {
   // 若 GL 资源仍在，在析构里释放需要先 makeCurrent
   makeCurrent();
   if (tex_) glDeleteTextures(1, &tex_);
+  if (lut_tex_) glDeleteTextures(1, &lut_tex_);
   if (quad_vbo_) glDeleteBuffers(1, &quad_vbo_);
   if (line_vbo_) glDeleteBuffers(1, &line_vbo_);
   doneCurrent();
@@ -100,8 +101,27 @@ void WaterfallWidget::setDbRange(float floor_db, float ceil_db) {
   update();
 }
 
+void WaterfallWidget::setRfCenter(double hz) {
+  rf_center_hz_ = hz;
+  update();
+}
+
+void WaterfallWidget::setColorMap(radio::app::WaterfallMap m) {
+  if (m == map_) return;
+  map_ = m;
+  lut_dirty_ = true;
+  update();
+}
+
 void WaterfallWidget::pushRow(const uint8_t* row, int cols) {
   if (cols != kTexW) return;  // 显示列数在 M0 固定；M2 缩放时重映射
+  const qint64 now = QDateTime::currentMSecsSinceEpoch();
+  if (last_push_ms_ > 0) {
+    const double dt = static_cast<double>(now - last_push_ms_);
+    if (dt > 0.0 && dt < 2000.0)
+      row_interval_ms_ = row_interval_ms_ > 0.0 ? row_interval_ms_ * 0.8 + dt * 0.2 : dt;
+  }
+  last_push_ms_ = now;
   std::memcpy(row_.data(), row, static_cast<size_t>(cols));
   row_pending_ = true;
   update();
@@ -109,6 +129,7 @@ void WaterfallWidget::pushRow(const uint8_t* row, int cols) {
 
 void WaterfallWidget::pushSpectrum(const float* col_db, int cols) {
   if (cols != kTexW) return;
+  fft_cols_ = cols;
   std::memcpy(line_db_.data(), col_db, sizeof(float) * static_cast<size_t>(cols));
   line_dirty_ = true;  // 谱线顶点重算与重传推迟到 paintGL（GPU 调度：脏才动）
 }
@@ -127,6 +148,8 @@ void WaterfallWidget::mousePressEvent(QMouseEvent* e) {
 }
 
 void WaterfallWidget::mouseMoveEvent(QMouseEvent* e) {
+  hover_x_ = static_cast<int>(e->position().x());
+  update();  // 光标读数随 hover 刷新
   if (!pressed_) return;
   drag_x1_ = static_cast<float>(e->position().x());
   if (!dragging_ && std::abs(drag_x1_ - drag_x0_) > 6.0f) dragging_ = true;
@@ -149,6 +172,11 @@ void WaterfallWidget::mouseReleaseEvent(QMouseEvent* e) {
   }
 }
 
+void WaterfallWidget::leaveEvent(QEvent*) {
+  hover_x_ = -1;
+  update();
+}
+
 void WaterfallWidget::mouseDoubleClickEvent(QMouseEvent*) {
   setZoom(0.0f, 1.0f);  // 双击复位
 }
@@ -164,15 +192,14 @@ void WaterfallWidget::wheelEvent(QWheelEvent* e) {
 }
 
 void WaterfallWidget::setZoom(float lo, float hi) {
-  lo = std::clamp(lo, 0.0f, 1.0f);
-  hi = std::clamp(hi, 0.0f, 1.0f);
-  if (hi - lo < 1.0f / 64.0f) {  // 最小 16 列跨度，再小没有信息量
-    const float c = (lo + hi) * 0.5f;
-    lo = c - 1.0f / 128.0f;
-    hi = c + 1.0f / 128.0f;
-  }
-  zoom_lo_ = lo;
-  zoom_hi_ = hi;
+  // 跨度下限 1/64 ≈ 16 列，再窄没有信息量。算术交给 spectrum_axis：
+  // 之前这里手写「围绕中心外扩」，在 0.99..1.00 这种贴边请求上会把窗推出
+  // [0,1]（算出 0.987..1.003），右边刻度直接报 24.07k —— 越过奈奎斯特。
+  // 正确做法是平移。见 clampZoomWindow 的注释。
+  const auto [clamped_lo, clamped_hi] =
+      radio::app::clampZoomWindow(lo, hi, 1.0 / 64.0);
+  zoom_lo_ = static_cast<float>(clamped_lo);
+  zoom_hi_ = static_cast<float>(clamped_hi);
   line_dirty_ = true;  // 谱线顶点按新区间重映射
   update();
 }
@@ -222,6 +249,22 @@ void WaterfallWidget::initializeGL() {
   // 摊成斜坡；纵向跨环尾的那一次插值取的是时间上相邻的两行，不会串画面
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 
+  // 色标 LUT（256×1 RGBA，GL_TEXTURE1）：内容由 waterfallMapLut 生成，
+  // paintGL 里 lut_dirty_ 时重建；片元着色器按 t 采样它
+  glGenTextures(1, &lut_tex_);
+  glBindTexture(GL_TEXTURE_2D, lut_tex_);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  {
+    std::vector<uint8_t> lut(256 * 4);
+    radio::app::waterfallMapLut(map_, lut.data(), 256);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 256, 1, 0, GL_RGBA,
+                 GL_UNSIGNED_BYTE, lut.data());
+    lut_dirty_ = false;
+  }
+
   // 瀑布满幅四边形（两个三角形，顶边 y=0.30 与 paintGL 绘制区带一致——
   // 静态几何一次上传；GPU 调度：paintGL 不再每帧重传 STATIC_DRAW）
   const float quad[] = {-1, -1, 1, -1, 1, 0.30f, -1, -1, 1, 0.30f, -1, 0.30f};
@@ -267,9 +310,22 @@ void WaterfallWidget::paintGL() {
   // 顶边 y=0.30：最新行在瀑布顶部，向下滚动。
   // quad 静态 VBO（initializeGL 一次上传，顶点已含 0.30 边界）
   wf_prog_.bind();
+  if (lut_dirty_) {
+    std::vector<uint8_t> lut(256 * 4);
+    radio::app::waterfallMapLut(map_, lut.data(), 256);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, lut_tex_);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 256, 1, 0, GL_RGBA,
+                 GL_UNSIGNED_BYTE, lut.data());
+    lut_dirty_ = false;
+  }
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, tex_);
   wf_prog_.setUniformValue("uTex", 0);
+  glActiveTexture(GL_TEXTURE1);
+  glBindTexture(GL_TEXTURE_2D, lut_tex_);
+  wf_prog_.setUniformValue("uLut", 1);
+  glActiveTexture(GL_TEXTURE0);
   // 瀑布只占纹理高度的 0.65（y=0.30..1.0）：偏移要减去这段，
   // 否则最新一行落在可见区之外，画面固定滞后 ~0.35 屏（约 6 秒 @15fps）。
   wf_prog_.setUniformValue(
@@ -372,16 +428,131 @@ void WaterfallWidget::paintGL() {
   p.setFont(f);
   p.setPen(QColor(174, 182, 192, 190));
   const int w = width();
-  const float zspan = zoom_hi_ - zoom_lo_;
+  // 与 MainWindow 里 analyzer/synth 的 48000.0 同值；奈奎斯特 = 24 kHz。
+  // 刻度算式必须走 spectrum_axis，别再在这里手写第二套：写死 *24.0f 的那版
+  // 和带单测的那版会各自漂移，而漂移出去的是用户看得见的那一行字。
+  
   for (int k = 0; k <= 4; ++k) {
     const int x = static_cast<int>(k / 4.0 * (w - 1));
-    const float khz = (zoom_lo_ + zspan * k / 4.0f) * 24.0f;
-    const QString label = khz < 9.95f ? QString::number(khz, 'f', 1) + "k"
-                                      : QString::number(static_cast<int>(khz + 0.5f)) + "k";
+    QString label;
+    if (rf_center_hz_ > 0.0) {
+      // IQ 宽带：列 0 = 中心 − fs/2，直接标 RF（MHz，三位小数）
+      const double rf = radio::app::columnToRfHz(
+          x, w, sample_rate_hz_, zoom_lo_, zoom_hi_, rf_center_hz_);
+      label = QString::number(rf / 1e6, 'f', 3);
+    } else {
+      const double hz = radio::app::columnToAudioHz(
+          x, w, sample_rate_hz_, zoom_lo_, zoom_hi_);
+      const float khz = static_cast<float>(hz / 1000.0);
+      label = khz < 9.95f ? QString::number(khz, 'f', 1) + "k"
+                          : QString::number(static_cast<int>(khz + 0.5f)) + "k";
+    }
     p.drawText(std::max(0, x - 14), height() - 6, 44, 14,
                Qt::AlignLeft | Qt::AlignVCenter, label);
   }
-  p.drawText(w - 96, 6, 90, 14, Qt::AlignRight | Qt::AlignVCenter, "音频偏移 kHz");
+  p.drawText(w - 96, 6, 90, 14, Qt::AlignRight | Qt::AlignVCenter,
+             rf_center_hz_ > 0.0 ? "频率 MHz" : "音频偏移 kHz");
+
+  // ---- P1-b 可读性层（与 OnAir 基线对比后补的六件）----
+  // 区带几何与 paintGL 的 NDC 约定同源：谱线 0.34..0.96，瀑布 0.30..-1
+  const int spec_top = static_cast<int>((1.0f - 0.96f) * 0.5f * height());
+  const int spec_bot = static_cast<int>((1.0f - 0.34f) * 0.5f * height());
+  const int wf_top = static_cast<int>((1.0f - 0.30f) * 0.5f * height());
+  const int wf_bot = height() - 16;  // 与底部频率刻度留出的边距一致
+  const float span_db = db_ceil_ - db_floor_;
+
+  // ① dB 网格 + 标尺（10 dB 一格）
+  if (span_db > 1.0f) {
+    for (const double tick :
+         radio::app::dbTickValues(db_floor_, db_ceil_, 10.0)) {
+      const int y = spec_bot - static_cast<int>(
+          (tick - db_floor_) / span_db * (spec_bot - spec_top));
+      p.setPen(QPen(QColor(255, 255, 255, 26), 1.0));
+      p.drawLine(0, y, w, y);
+      const QRect r(3, y - 7, 58, 14);
+      p.fillRect(QRect(r.x() - 2, r.y(), r.width() + 2, r.height()),
+                 QColor(0, 0, 0, 90));
+      p.setPen(QColor(150, 158, 168, 210));
+      p.drawText(r, Qt::AlignLeft | Qt::AlignVCenter,
+                 QString::number(static_cast<int>(tick)) + " dB");
+    }
+  }
+
+  // ② RBW / 每像素分辨率：RBW 用分析器真实点数；未知时只说「列宽」，不冒充 RBW
+  if (fft_cols_ > 0 && sample_rate_hz_ > 0.0) {
+    const int bins = fft_bins_ > 0 ? fft_bins_ : fft_cols_;
+    const double per_bin_khz = sample_rate_hz_ / bins / 1000.0;
+    const double kpx = per_bin_khz * bins /
+                       (std::max(1, w) * static_cast<double>(zoom_hi_ - zoom_lo_));
+    p.setPen(QColor(174, 182, 192, 200));
+    p.drawText(w - 340, 22, 336, 14, Qt::AlignRight | Qt::AlignVCenter,
+               QString("%1 %2 kHz/点 · %3 kHz/px")
+                   .arg(fft_bins_ > 0 ? QStringLiteral("RBW") : QStringLiteral("列宽"))
+                   .arg(per_bin_khz, 0, 'f', per_bin_khz < 10.0 ? 2 : 1)
+                   .arg(kpx, 0, 'f', kpx < 10.0 ? 2 : 1));
+  }
+
+  // ③ 色标（与片元着色器同一条 LUT 口径：app/waterfall_colormap）
+  {
+    const int cb_x = w - 16;
+    const int cb_h = std::max(1, wf_bot - wf_top);
+    constexpr int kBands = 64;
+    for (int i = 0; i < kBands; ++i) {
+      const float t = static_cast<float>(kBands - 1 - i) / (kBands - 1);
+      const auto c = radio::app::waterfallMapColor(map_, t);
+      p.fillRect(cb_x, wf_top + i * cb_h / kBands, 10,
+                 cb_h / kBands + 1, QColor::fromRgbF(c.r, c.g, c.b));
+    }
+    p.setPen(QColor(200, 206, 214, 220));
+    p.drawRect(cb_x, wf_top, 10, cb_h);
+    p.setPen(QColor(174, 182, 192, 200));
+    p.drawText(cb_x - 44, wf_top - 2, 40, 12,
+               Qt::AlignRight | Qt::AlignVCenter,
+               QString::number(static_cast<int>(db_ceil_)));
+    p.drawText(cb_x - 44, wf_top + cb_h - 10, 40, 12,
+               Qt::AlignRight | Qt::AlignVCenter,
+               QString::number(static_cast<int>(db_floor_)));
+  }
+
+  // ④ 时间轴（行间隔实测 EMA；未收到行时不画，免得编一个数字）
+  if (row_interval_ms_ > 1.0 && wf_bot > wf_top + 8) {
+    const double total_s = kTexH * row_interval_ms_ / 1000.0;
+    p.setPen(QColor(174, 182, 192, 150));
+    for (int k = 1; k <= 4; ++k) {
+      const int y = wf_top + (wf_bot - wf_top) * k / 4;
+      const double secs = total_s * k / 4.0;
+      p.drawText(3, y - 6, 42, 12, Qt::AlignLeft | Qt::AlignVCenter,
+                 QString::number(secs, 'f', secs < 10.0 ? 1 : 0) + "s");
+    }
+  }
+
+  // ⑤ 光标读数（竖直准线 + 频率 + 该列 dB）
+  if (hover_x_ >= 0 && hover_x_ < w) {
+    p.setPen(QPen(QColor(255, 255, 255, 60), 1.0));
+    p.drawLine(hover_x_, 0, hover_x_, height());
+    const int col = std::clamp(
+        static_cast<int>(static_cast<double>(hover_x_) / (w - 1) * (kTexW - 1)),
+        0, kTexW - 1);
+    const QRect r(6, spec_top + 2, 210, 16);
+    p.fillRect(QRect(r.x() - 2, r.y() - 1, r.width() + 2, r.height() + 2),
+               QColor(0, 0, 0, 120));
+    p.setPen(QColor(255, 213, 79, 230));
+    if (rf_center_hz_ > 0.0) {
+      const double rf = radio::app::columnToRfHz(
+          hover_x_, w, sample_rate_hz_, zoom_lo_, zoom_hi_, rf_center_hz_);
+      p.drawText(r, Qt::AlignLeft | Qt::AlignVCenter,
+                 QString("★ %1 MHz · %2 dB")
+                     .arg(rf / 1e6, 0, 'f', 4)
+                     .arg(line_db_[static_cast<size_t>(col)], 0, 'f', 1));
+    } else {
+      const double hz = radio::app::columnToAudioHz(
+          hover_x_, w, sample_rate_hz_, zoom_lo_, zoom_hi_);
+      p.drawText(r, Qt::AlignLeft | Qt::AlignVCenter,
+                 QString("★ %1 kHz · %2 dB")
+                     .arg(hz / 1000.0, 0, 'f', 2)
+                     .arg(line_db_[static_cast<size_t>(col)], 0, 'f', 1));
+    }
+  }
   // 框选橡皮筋：两根竖线 + 中间淡琥珀填充
   if (pressed_ && dragging_) {
     const int x0 = static_cast<int>(drag_x0_), x1 = static_cast<int>(drag_x1_);

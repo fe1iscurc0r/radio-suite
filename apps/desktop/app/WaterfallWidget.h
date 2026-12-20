@@ -11,8 +11,11 @@
 #include <cstdint>
 #include <vector>
 
+#include "app/waterfall_colormap.h"
+
 class QMouseEvent;
 class QWheelEvent;
+class QPainter;
 
 class WaterfallWidget : public QOpenGLWidget, protected QOpenGLFunctions {
   Q_OBJECT
@@ -30,6 +33,19 @@ class WaterfallWidget : public QOpenGLWidget, protected QOpenGLFunctions {
   float dbFloor() const { return db_floor_; }
   float dbCeil() const { return db_ceil_; }
   void setDbRange(float floor_db, float ceil_db);
+  // 采样率只用在两处读数：RBW 与频率刻度；默认 48 kHz（与 MainWindow 同一口径）
+  void setSampleRate(double hz) { sample_rate_hz_ = hz; }
+  // 分析器 FFT 点数（RBW = fs/bins）；0 = 未知，退回按显示列数标注「列宽」
+  void setFftSize(int bins) { fft_bins_ = bins; }
+  // IQ 宽带显示（WO-276 P2-b）：中心频率 > 0 时横轴与光标改标 RF（MHz）；
+  // 0 = 保持解调音频口径（0..fs/2 音频偏移 kHz）
+  void setRfCenter(double hz);
+  double rfCenter() const { return rf_center_hz_; }
+  // 瀑布色标（WO-276 P1-c）：LUT 纹理与色标条共用 waterfall_colormap 的唯一口径
+  void setColorMap(radio::app::WaterfallMap m);
+  radio::app::WaterfallMap colorMap() const { return map_; }
+  float zoomLo() const { return zoom_lo_; }
+  float zoomHi() const { return zoom_hi_; }
 
  public slots:
   // 传入一列已按显示列数降采样的数据；内部只存副本，GL 上传在 paintGL 统一做
@@ -54,9 +70,13 @@ class WaterfallWidget : public QOpenGLWidget, protected QOpenGLFunctions {
   void mouseMoveEvent(QMouseEvent*) override;
   void mouseReleaseEvent(QMouseEvent*) override;
   void mouseDoubleClickEvent(QMouseEvent*) override;
+  void leaveEvent(QEvent*) override;
 
  private:
   bool buildPrograms();
+  // 可读性层（P1-b）：dB 网格/标尺、RBW、色标、时间轴、频率刻度、光标读数。
+  // 全部用 QPainter 画在 GL 之上，数据只取本类已有事实，不引入新依赖。
+  void drawOverlay(QPainter& p);
   // 显示缩放（归一化列区间 ⊂ [0,1]）：纯显示层，从 1024 列全谱取子区间拉伸，
   // 分辨率不增加；谱线/填充/网格/刻度全部跟随该区间
   void setZoom(float lo, float hi);
@@ -93,4 +113,15 @@ class WaterfallWidget : public QOpenGLWidget, protected QOpenGLFunctions {
 
   float db_floor_ = -115.0f;
   float db_ceil_ = -15.0f;
+
+  double sample_rate_hz_ = 48000.0;
+  int fft_cols_ = 0;               // pushSpectrum 的 cols（显示列数）
+  int fft_bins_ = 0;               // 分析器真实 FFT 点数（RBW 用它）
+  double row_interval_ms_ = 0.0;   // pushRow 间隔 EMA（时间轴用实测，不猜帧率）
+  qint64 last_push_ms_ = 0;
+  int hover_x_ = -1;               // 光标列（像素），-1 = 不在控件上
+  double rf_center_hz_ = 0.0;      // >0 = IQ 宽带口径（横轴/光标标 RF）
+  radio::app::WaterfallMap map_ = radio::app::WaterfallMap::Classic;
+  unsigned lut_tex_ = 0;           // 256×1 RGBA 色标 LUT（GL_TEXTURE1）
+  bool lut_dirty_ = true;
 };

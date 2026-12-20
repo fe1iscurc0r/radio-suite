@@ -12,6 +12,12 @@
 namespace radio::app {
 namespace {
 
+// 台账四档的语义（词典口径，改行前先对这句话）：
+//   可用   = 现在就能用，说明里不许出现「尚未接入 / 不授予 / 不需要」；
+//   降级   = 能用但不完整，说明必须写清缺什么；
+//   缺失   = 该有但拿不到（错误 / 未授权 / 从未有数据）；
+//   不适用 = 本平台或本构建永远不会有，不是「有但没用上」。
+
 bool isAndroid(const ReportInput& in) {
   return in.platform == QLatin1String("android");
 }
@@ -67,14 +73,13 @@ QVector<ReportRow> buildDeviceReport(const ReportInput& in) {
                         ? QStringLiteral("已授予（normal 权限，装机即给）")
                         : QStringLiteral("未授予：createMulticastLock 会抛 "
                                          "SecurityException，组播收不到包"));
-    rows << makeRow("权限", "存储（WRITE/READ_EXTERNAL）", ProbeState::Warn,
-                    QStringLiteral("targetSdk 34 上系统不再授予历史遗留的存储权限；"
-                                   "导出走 SAF 选择器，私有目录照常写，不需要它"));
+    rows << makeRow("权限", "存储（WRITE/READ_EXTERNAL）", ProbeState::NotApplicable,
+                    QStringLiteral("targetSdk 34 上系统已移除这条权限：设置里也没有开关可授；"
+                                   "唯一的「所有文件访问」是安全设置，本应用不申请。导出走 SAF，私有目录照常写"));
     rows << makeRow("权限", "USB Host 特性",
-                    in.usb_host_feature ? ProbeState::Ok : ProbeState::Warn,
+                    in.usb_host_feature ? ProbeState::Warn : ProbeState::Missing,
                     in.usb_host_feature
-                        ? QStringLiteral("本机支持 USB Host；串口后端尚未接入，"
-                                         "插设备也还没有能读它的代码")
+                        ? QStringLiteral("本机支持 USB Host；OTG 串口后端在 WO-277 立项，接上后此行为可用")
                         : QStringLiteral("本机未报告 android.hardware.usb.host"));
   } else {
     rows << makeRow("权限", "运行时权限", ProbeState::NotApplicable,
@@ -91,7 +96,7 @@ QVector<ReportRow> buildDeviceReport(const ReportInput& in) {
                 .arg(in.link_name.isEmpty() ? QStringLiteral("未选择") : in.link_name)
           : QStringLiteral("%1 → %2").arg(in.link_name).arg(in.rig_host));
   if (in.rig_reply_age_ms < 0)
-    rows << makeRow("电台链路", "回帧活性", ProbeState::Warn,
+    rows << makeRow("电台链路", "回帧活性", ProbeState::Missing,
                     QStringLiteral("这条链路至今没给过一个能解析的回帧"
                                    "（没连上或刚启动）——不能据此显示在线"));
   else if (in.rig_link_alive)
@@ -171,6 +176,27 @@ QVector<ReportRow> buildDeviceReport(const ReportInput& in) {
       rows << makeRow("WSJT-X", "单播监听", ProbeState::Ok,
                       QStringLiteral("单播不受 Wi-Fi 组播过滤影响，是手机端"
                                      "最先能验通的通路"));
+    }
+    // 锁屏保活：组播和单播都需要它，所以放在上面那个 if/else 外面。
+    // 这行存在的理由是——没有它，「监听中」在锁屏后是个谎。
+    if (android) {
+      const bool both = in.wifi_lock_held && in.wake_lock_held;
+      rows << makeRow("WSJT-X", "锁屏保活",
+                      both ? ProbeState::Ok : ProbeState::Missing,
+                      both ? QStringLiteral(
+                                 "两把都在：射频不进省电轮询、CPU 不 suspend。"
+                                 "这只说明保活开着，不等于已经验到灭屏真收到包")
+                           : QStringLiteral(
+                                 "缺一把（Wi-Fi %1 / CPU %2）：灭屏后 CPU 会 suspend、"
+                                 "射频进省电，此时「监听中」不等于在收货。%3")
+                               .arg(in.wifi_lock_held ? QStringLiteral("有")
+                                                      : QStringLiteral("无"),
+                                    in.wake_lock_held ? QStringLiteral("有")
+                                                      : QStringLiteral("无"),
+                                    in.keep_alive_error));
+    } else {
+      rows << makeRow("WSJT-X", "锁屏保活", ProbeState::NotApplicable,
+                      QStringLiteral("桌面不适用"));
     }
   }
 

@@ -31,6 +31,7 @@ class EngineSpike : public QWidget {
  private slots:
   void onScopeConnected();
   void onScopeBinary(const QByteArray& msg);
+  void onScopeText(const QString& msg);  // v2 的 granted / error
   void onWsConnected();
   void onWsText(const QString& msg);
   void onAudioBinary(const QByteArray& msg);
@@ -64,6 +65,13 @@ class EngineSpike : public QWidget {
   uint16_t last_audio_seq_ = 0;
   uint32_t audio_dropped_ = 0;
   bool reconnect_armed_ = false;
+  bool scope_granted_ = false;  // 收到过 granted 才算订阅成立（v2 握手）
+  // /api/v1/ws 的 hello 帧（3.6.5 起连上即推 state_update，无 subscribe 命令）
+  QString sidecar_version_;
+  int sidecar_proto_ = 0;
+  int capabilities_ = 0;
+  // 指标 3：用 response 的 id 关联计时（command_lifecycle 只推给已 ack 的发起 session）
+  QString pending_cmd_id_;
 };
 
 }  // namespace radio::spike

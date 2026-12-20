@@ -8,6 +8,10 @@ add_executable(radio_tests
   test_safety.cpp
   test_transport_mock.cpp
   test_dsp.cpp
+  test_iq_spectrum.cpp
+  test_iq_scanner.cpp
+  test_signal_quality.cpp
+  test_mode_registry.cpp
   test_rsba1_proto.cpp
   test_sstv.cpp
   test_dtmf.cpp
@@ -18,15 +22,44 @@ add_executable(radio_tests
   test_ft8.cpp
   test_ft8_slot.cpp
   test_ft8_tx.cpp
+  test_transport_serial.cpp
   test_engine_spike.cpp
-  "${CMAKE_SOURCE_DIR}/apps/spike/scope_wire.cpp")
+  test_sidecar_compat.cpp
+  # W7.4a：内存写记录构造器，逐字节对账 2026-10-28 真机 IC-705 捕获帧
+  test_memory_record.cpp
+  # P5 尾巴：自动跳频/驻留策略（纯逻辑，时间注入，不碰 socket）
+  test_scan_hop_policy.cpp
+  "${CMAKE_SOURCE_DIR}/apps/desktop/app/scan_hop_policy.cpp"
+  # vendored libsgp4 对 Vallado 官方 C++ 校验和语料逐行对账（纯数学，CI 三平台都跑）
+  test_sgp4_vectors.cpp
+  test_satellite.cpp
+  test_tle_check.cpp
+  # W2.2 星历来源：三行组解析/隔离区/缓存往返/时效（纯离线，不联网）
+  test_tle_source.cpp
+  # W2.4 写频策略：死区/间隔/发射中拒写（纯离线）
+  test_track_policy.cpp
+  # W3.2 录制/回放：WAV 往返/采样率变异拒读/AFSK 回放幂等（纯离线）
+  test_wave_io.cpp
+  # W2.4 跟踪执行者：节流/死区/发射中拒写/LOS 自动停（时钟注入，无 GUI）
+  test_satellite_tracker.cpp
+  "${CMAKE_SOURCE_DIR}/apps/desktop/app/satellite_tracker.cpp"
+  # 纯数学，不碰控件：放这里而不是 radio_ui_tests，gui=OFF 的 CI 腿才跑得到
+  test_waterfall_axis.cpp
+  "${CMAKE_SOURCE_DIR}/apps/spike/scope_wire.cpp"
+  # W7.5 版本哨兵：纯函数，连 sidecar 都不需要，故可进 radio_tests（W7.5a 已上移 engine 层）
+  "${CMAKE_SOURCE_DIR}/apps/desktop/engine/sidecar_compat.cpp")
+
+set_target_properties(radio_tests PROPERTIES AUTOMOC ON)
 
 target_link_libraries(radio_tests PRIVATE
   radio::core
   radio::aprs
   radio::wsjtx
   radio::ft8_codec
+  radio::sgp4
+  radio::satellite
   radio::dsp
+  radio::modes
   Qt6::Core
   Catch2::Catch2WithMain)
 
@@ -47,6 +80,13 @@ if(RADIO_SUITE_UDP AND Qt6Network_FOUND)
   target_sources(radio_tests PRIVATE test_rsba1_loopback.cpp fake_rsba1_server.cpp
                                      test_transport_tcp.cpp)
   target_link_libraries(radio_tests PRIVATE Qt6::Network)
+endif()
+
+# WO-276 P2：IQ 格式/文件源/rtl_tcp（假服务器往返）。文件源与格式转换
+# 是纯标准库；涉及 RtlTcpSource 的用例需要 Qt6::Network（radio_iq 内建）。
+if(TARGET radio::iq AND Qt6Network_FOUND)
+  target_sources(radio_tests PRIVATE test_iq.cpp)
+  target_link_libraries(radio_tests PRIVATE radio::iq)
 endif()
 
 add_executable(radio_session_tests
@@ -75,7 +115,8 @@ if(TARGET radio::bus)
   find_package(Qt6HttpServer 6.8 REQUIRED)
   add_executable(radio_bus_tests
     test_bus.cpp
-    test_rigctld.cpp)
+    test_rigctld.cpp
+    test_bus_link_health.cpp)
   target_include_directories(radio_bus_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_SOURCE_DIR}/apps/desktop")
@@ -123,6 +164,7 @@ if(BUILD_GUI)
     test_multicast_lock.cpp
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/wsjtx_client.cpp"
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/multicast_lock.cpp"
+    "${CMAKE_SOURCE_DIR}/apps/desktop/app/keep_alive.cpp"
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/wsjtx_panel.cpp"
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/touch_dialog.cpp")
   target_link_libraries(radio_wsjtx_ui_tests PRIVATE
@@ -182,6 +224,7 @@ endif()
 
 if(TARGET radio::aprs_db)
   find_package(Qt6 REQUIRED COMPONENTS Sql)
+  # SQL 测试目标：qt_test_app.h 已改为堆分配永不析构的 app（#106 对症修复）
   add_executable(radio_aprs_db_tests test_aprs_persist.cpp)
   target_link_libraries(radio_aprs_db_tests PRIVATE
     radio::aprs_db
@@ -195,6 +238,7 @@ endif()
 
 if(TARGET radio::logbook)
   find_package(Qt6 REQUIRED COMPONENTS Sql)
+  # 同上：qt_test_app.h 堆分配 app（#106 对症修复）
   add_executable(radio_logbook_tests test_logbook.cpp)
   target_include_directories(radio_logbook_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -211,10 +255,23 @@ if(BUILD_GUI AND TARGET radio::ui_common)
   find_package(Qt6 REQUIRED COMPONENTS Widgets Network)
   add_executable(radio_ui_tests
     test_dialogs.cpp
+    test_mode_buttons.cpp
+    test_signal_workbench.cpp
+    test_scanner_workbench.cpp
+    # W7.5a：rigplane sidecar 生命周期（假 /healthz 用 QTcpServer 现搭）
+    test_sidecar_engine.cpp
+    # W7.5a 第二刀：主面板纪律（不自动启动 / attach 不回收 / 版本告警不静默）
+    test_sidecar_dialog.cpp
+    "${CMAKE_SOURCE_DIR}/apps/desktop/app/sidecar_dialog.cpp"
+    # P4/P5 实时化的取数核（dt 注入，纯离线可复跑）
+    test_iq_live_feed.cpp
+    test_frequency_keypad.cpp
     test_audio_ui.cpp
     test_touch_dialog.cpp
     test_launch_config.cpp
     test_device_report.cpp
+    # 卫星页构造回归（真机启动崩溃教训：占位 Tle 抛异常，tests 抓 UI 构造）
+    "${CMAKE_SOURCE_DIR}/apps/desktop/app/satellite_panel.cpp"
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/launch_config.cpp"
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/connect_dialog.cpp"
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/cw_keyer.cpp"
@@ -225,16 +282,44 @@ if(BUILD_GUI AND TARGET radio::ui_common)
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/device_report.cpp"
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/self_check_dialog.cpp"
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/touch_dialog.cpp"
-    "${CMAKE_SOURCE_DIR}/apps/desktop/app/audio_stats.cpp")
+    "${CMAKE_SOURCE_DIR}/apps/desktop/app/frequency_keypad.cpp"
+    "${CMAKE_SOURCE_DIR}/apps/desktop/app/audio_stats.cpp"
+    "${CMAKE_SOURCE_DIR}/apps/desktop/app/mode_buttons.cpp"
+    "${CMAKE_SOURCE_DIR}/apps/desktop/app/constellation_widget.cpp"
+    "${CMAKE_SOURCE_DIR}/apps/desktop/app/signal_workbench.cpp"
+    "${CMAKE_SOURCE_DIR}/apps/desktop/app/scanner_workbench.cpp"
+    # P5 尾巴：扫描器标注层引用 AprsMapWidget——测试目标必须同编生产文件
+    "${CMAKE_SOURCE_DIR}/apps/desktop/app/aprs_map.cpp"
+    # P4/P5 实时化：两台工作台共用的取数核（含 Q_OBJECT，AUTOMOC 覆盖）
+    "${CMAKE_SOURCE_DIR}/apps/desktop/app/iq_live_feed.cpp"
+    # P5 尾巴：扫描器用的跳频策略（radio_tests 与 radio_ui_tests 都要编，别只挂一边）
+    "${CMAKE_SOURCE_DIR}/apps/desktop/app/scan_hop_policy.cpp")
   target_include_directories(radio_ui_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_SOURCE_DIR}/apps/desktop")
   target_link_libraries(radio_ui_tests PRIVATE
     radio::core
     radio::session
+    radio::satellite
+    radio::modes
+    radio::dsp
+    radio::iq
+    radio::aprs_db
     Qt6::Widgets
     Qt6::Network
     Catch2::Catch2WithMain)
+  if(TARGET radio::engine)
+    target_link_libraries(radio_ui_tests PRIVATE radio::engine)
+  endif()
+  # 数据通路用例依赖 QWebSocketServer（假 sidecar），只在有 qtwebsockets 的套件里编。
+  # 与 engine 层的分层可选同口径。注意本目标整体在 `if(BUILD_GUI AND TARGET
+  # radio::ui_common)` 内，而 Android 配置是 `-DBUILD_GUI=ON -DRADIO_SUITE_BUILD_TESTS=OFF`
+  # （测试在 Android 上直接关掉，Catch2 编不过），所以这条守卫**不是**为了修 Android 构建，
+  # 而是给「有 GUI 但套件缺 websockets」的形态兜底。
+  find_package(Qt6 QUIET COMPONENTS WebSockets)
+  if(TARGET Qt6::WebSockets AND TARGET radio::engine)
+    target_sources(radio_ui_tests PRIVATE test_sidecar_client.cpp)
+  endif()
   set_target_properties(radio_ui_tests PROPERTIES AUTOMOC ON)
   catch_discover_tests(radio_ui_tests)
 endif()

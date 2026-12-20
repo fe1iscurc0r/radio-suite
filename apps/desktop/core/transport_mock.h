@@ -62,7 +62,7 @@ class MockTransport final : public ICivTransport {
     bool cw_sending = false;       // 0x17 文本在途；0xFF 清除
     // Set Mode 菜单项：key = (group << 8) | item
     std::map<uint16_t, std::vector<uint8_t>> menu;
-    // 记忆信道：channel → 内容（默认空，测试自行 setSim/写入）
+    // 记忆信道：key = 组×100 + 信道（IC-705 分组记忆，0-99 × 0-99）
     std::map<int, civ::MemoryChannel> memory;
     int memory_group = 1;
     int memory_channel = 1;

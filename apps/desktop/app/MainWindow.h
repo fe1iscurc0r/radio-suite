@@ -8,8 +8,10 @@
 #include <QPushButton>
 #include <QTimer>
 #include <cstdint>
+#include <complex>
 #include <functional>
 #include <memory>
+#include <map>
 #include <vector>
 class QHBoxLayout;
 class QVBoxLayout;
@@ -27,8 +29,10 @@ class QWidget;
 #include "logbook/logbook.h"
 #endif
 #include "dsp/fft.h"
+#include "dsp/iq_spectrum.h"
 #include "dsp/synth.h"
 #include "dsp/waterfall_frame.h"
+#include "iq/iq_source.h"
 
 class QListWidget;
 namespace radio::app {
@@ -40,6 +44,8 @@ class CwKeyerDialog;
 class SetModeDialog;
 class MemoryChannelDialog;
 class NetworkAudio;
+class SatellitePanel;
+class SatelliteTracker;
 }
 namespace radio::audio {
 class AudioOut;
@@ -76,7 +82,9 @@ class MainWindow : public QMainWindow, public std::enable_shared_from_this<MainW
   void onTuneRejected(quint64 hz);  // RX 范围外拒绝 → 状态栏红字提示
   void onTxBlocked(quint64 hz);     // 非业余段拒绝发射
   void onManualFreq();              // 手动输频 GO
+  void onFrequencyKeypad();         // 数字键盘输频（手机软键盘会盖住频率区）
   void onBenchTick();     // 合成谱推进（M0 主线程；M2 移 dsp 线程）
+  void activateMode(const QString& id);  // WO-276 P3：注册表 id → 既有动作/面板
   void onMemSave();       // 本地记忆：当前频/模存入所选槽
   void onMemRecall();     // 本地记忆：取出槽内频/模
   radio::app::ReportInput selfCheckInput();  // 台账：只收集事实，判定在 device_report
@@ -116,12 +124,14 @@ class MainWindow : public QMainWindow, public std::enable_shared_from_this<MainW
   void wireHamlogPanels();
 #endif
   void flashStatus(const QString& text, bool warn);
+  radio::app::SatelliteTracker* satTracker();  // 惰性创建：apply=会话写频，tx=现刻 PTT
   void syncTogglesFromState(const radio::core::RadioState& s);
   void syncBandHighlight(uint64_t hz);  // 当前频率落在哪个频段/波段快捷上
 
   // 启动链路偏好：状态栏文案的唯一来源，「连接…」对话框的初始值
   radio::app::LinkPrefs link_;
   radio::app::RadioSession session_;
+  std::unique_ptr<radio::app::SatelliteTracker> sat_tracker_;
   radio::app::RadioSession* session_alias_ = nullptr;  // 指向 session_（对话框用，无所有权）
 
   WaterfallWidget* waterfall_ = nullptr;
@@ -159,6 +169,7 @@ class MainWindow : public QMainWindow, public std::enable_shared_from_this<MainW
   std::vector<QPushButton*> mode_btns_;  // 模式组（LSB/USB/AM/CW/FM/WFM，互斥 + 回读驱动）
   // 与 mode_btns_ 一一对应的制式值：按钮行没有 RTTY，下标≠枚举值，回读按这个比
   std::vector<radio::core::civ::Mode> mode_vals_;
+  std::map<QString, QPushButton*> workflow_btns_;  // WO-276 P3 工作流 id → 大按键
   QPushButton* att_btn_ = nullptr;       // ATT 20dB（回读驱动）
   QPushButton* nb_btn_ = nullptr;        // NB（回读驱动）
   QPushButton* nr_btn_ = nullptr;        // NR（回读驱动）
@@ -211,4 +222,16 @@ class MainWindow : public QMainWindow, public std::enable_shared_from_this<MainW
   std::vector<float> col_db_;
   std::vector<float> col_peak_;  // 峰值保持列（与 col_db_ 同步降采样）
   std::vector<uint8_t> row_bytes_;
+
+  // WO-276 P2-b：IQ 宽带源（电视棒/文件回放）覆盖音频谱。
+  // 设置键 iq/source（"file:<路径>" 或 "rtl:<host>:<port>"）+ iq/sample_rate/
+  // iq/center_hz；initIqFromSettings() 在构造尾部拉起，开启后 onBenchTick 走 iqTick()。
+  std::unique_ptr<radio::iq::IIqSource> iq_source_;
+  std::unique_ptr<radio::dsp::IqSpectrumAnalyzer> iq_analyzer_;
+  std::vector<std::complex<float>> iq_frame_;  // 攒帧用（kFftSize 为界）
+  double iq_fs_ = 0.0;
+  uint64_t iq_center_hz_ = 0;
+  qint64 iq_last_tick_ms_ = 0;
+  void initIqFromSettings();
+  void iqTick();
 };

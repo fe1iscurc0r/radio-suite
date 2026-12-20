@@ -8,7 +8,11 @@
 #include "app/meter_widgets.h"
 #include "app/network_audio.h"
 #include "app/repeater_dialog.h"
+#include "app/satellite_panel.h"
+#include "app/satellite_tracker.h"
 #include "app/touch_dialog.h"
+#include "modes/mode_registry.h"
+#include "ui_common/app_settings.h"
 
 #include <QButtonGroup>
 #include <QComboBox>
@@ -19,6 +23,7 @@
 #include <QListWidget>
 #include <QScrollArea>
 #include <QScroller>
+#include <QScrollBar>
 #include <QSignalBlocker>
 #include <QStackedWidget>
 #include <QStringList>
@@ -126,7 +131,14 @@ void MainWindow::buildAndroidUi() {
     meters->addWidget(poswr_, 0, Qt::AlignVCenter);
     lay->addLayout(meters);
     waterfall_ = new WaterfallWidget(page);
+    waterfall_->setSampleRate(48000.0);
+    waterfall_->setFftSize(static_cast<int>(kFftSize));
     waterfall_->setDbRange(-110.0f, -10.0f);
+    {
+      const QByteArray map_name =
+          radio::ui::appSettings().value("ui/waterfall_map").toString().toUtf8();
+      waterfall_->setColorMap(radio::app::waterfallMapFromName(map_name.constData()));
+    }
     waterfall_->setMinimumHeight(120);
     waterfall_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     lay->addWidget(waterfall_, 1);
@@ -161,9 +173,9 @@ void MainWindow::buildAndroidUi() {
     pages_->addWidget(wrapScroll(page));
   }
 
-  // 4) 面板：独立工作台入口，3 列网格（比桌面竖列矮一半）
+  // 4) 面板：独立工作台入口，3 列网格
   {
-    auto* page = new QWidget(pages_);
+    auto* page = new QWidget;  // 套滚动容器，不能是 pages_ 的直接子
     auto* grid = new QGridLayout(page);
     grid->setContentsMargins(0, 0, 0, 0);
     grid->setSpacing(6);
@@ -171,10 +183,12 @@ void MainWindow::buildAndroidUi() {
     for (size_t i = 0; i < big.size(); ++i)
       grid->addWidget(big[i], static_cast<int>(i / 3),
                       static_cast<int>(i % 3));
-    // 拉伸行必须落在最后一个按钮的下一行：10 个键占满 0..3 行，
-    // 再钉在 3 行会把最后一个键拉成整屏高。
+    // 拉伸行必须落在最后一个按钮的下一行：否则最后一个键被拉成整屏高。
     grid->setRowStretch((static_cast<int>(big.size()) + 2) / 3, 1);
-    pages_->addWidget(page);
+    // 这里**必须**走 wrapScroll：入口数已从 10 涨到 13+（无 WS 套件少一个），
+    // 3 列就是 5 行，而 C1 真机实测可用区只有 843x376dp。不套滚动 = 最后几行
+    // 直接被裁掉，正是 §9.11 C1「按键被裁」原始症状复发。其余四页早就套了。
+    pages_->addWidget(wrapScroll(page));
   }
 
   // 5) 日志：HamLog 最近 QSO + 记 QSO / ADIF
@@ -198,6 +212,46 @@ void MainWindow::buildAndroidUi() {
   }
 #endif
 
+  // 6) 卫星：过境/多普勒/填频（只填不发射，A-2.8 口径）
+  {
+    auto* page = new QWidget(pages_);
+    auto* lay = new QVBoxLayout(page);
+    lay->setContentsMargins(0, 0, 0, 0);
+    auto* panel = new radio::app::SatellitePanel(page);
+    lay->addWidget(panel);
+    connect(panel, &radio::app::SatellitePanel::requestFill, this,
+            [this](double rx, double tx, const QString& note) {
+              session_.tuneTo(static_cast<uint64_t>(rx));
+              flashStatus(QString("%1：RX 已填 %2 Hz（TX 预补偿 %3 Hz，只填不发射）")
+                              .arg(note)
+                              .arg(rx, 0, 'f', 0)
+                              .arg(tx, 0, 'f', 0),
+                          false);
+            });
+    // W2.4：跟踪接线与桌面同一套（策略在 satellite_track_policy，写在 SatelliteTracker）
+    connect(satTracker(), &radio::app::SatelliteTracker::statusChanged, panel,
+            &radio::app::SatellitePanel::setTrackerStatus, Qt::UniqueConnection);
+    connect(satTracker(), &radio::app::SatelliteTracker::trackingStopped, panel,
+            [this, panel](const QString& reason) {
+              panel->setTrackingActive(false);
+              flashStatus(QString("卫星跟踪已停：%1").arg(reason), false);
+            });
+    connect(panel, &QObject::destroyed, this, [this] {
+      if (sat_tracker_) sat_tracker_->stop("面板已关闭");
+    });
+    connect(panel, &radio::app::SatellitePanel::trackToggled, this,
+            [this, panel](bool on) {
+              auto* tr = satTracker();
+              if (!on) {
+                tr->stop("手动停止");
+                return;
+              }
+              tr->start(panel->currentTle(), panel->station(),
+                        panel->nominalDownlinkHz());
+            });
+    pages_->addWidget(page);
+  }
+
   // ---- 底部页签 ----
   auto* tab_row = new QHBoxLayout();
   tab_row->setSpacing(4);
@@ -205,6 +259,7 @@ void MainWindow::buildAndroidUi() {
   group->setExclusive(true);
   QStringList tabs{"频谱", "调谐", "制式", "面板"};
   if (have_log_page) tabs << "日志";
+  tabs << "卫星";
   for (int i = 0; i < tabs.size(); ++i) {
     auto* b = new QPushButton(tabs[i], central);
     b->setCheckable(true);
@@ -222,6 +277,22 @@ void MainWindow::buildAndroidUi() {
   for (auto* b : central->findChildren<QPushButton*>()) {
     if (b->minimumHeight() < 44) b->setMinimumHeight(44);
   }
+
+#ifdef Q_OS_ANDROID
+  // #101 滚动撕裂缓解（总纲 §7.3 唯一被批的修法：仅安卓、仅滚动期、正确性换功耗）。
+  // 成因假设：滚动期 backing store → ANativeWindow 的部分区域 flush（缝在 x≈148）。
+  // 滚动事件里对顶层窗 repaint() = 同步整窗重绘 + 整窗 flush，绕开部分 flush 路径。
+  // 注意：§7.1 证伪过的是 update() 逐拍强绘（桌面实测 paints=0，走合并）；repaint()
+  // 是同步硬绘，不经脏区合并，是另一条路。功耗/帧率与「缝是否消失」两个判定
+  // 都要真机实测（W4.1/W4.3），本条不预支实验结论；缝若仍在 ⇒ 推翻 partial-flush
+  // 假设，按 §7.2 当场停手并写进 HANDOVER §7。
+  for (auto* sa : central->findChildren<QScrollArea*>()) {
+    connect(sa->verticalScrollBar(), &QAbstractSlider::valueChanged, this,
+            [this](int) {
+              if (isWindow()) repaint();
+            });
+  }
+#endif
 
   setCentralWidget(central);
   setWindowTitle("radio-suite — IC-705 控制台");
@@ -290,8 +361,18 @@ QWidget* MainWindow::buildDeckWidget(QWidget* parent) {
   freq_edit_->setPlaceholderText("直接输入 MHz，如 145.500");
   freq_edit_->setMinimumHeight(30);
   freq_edit_->setAlignment(Qt::AlignRight);
+#ifdef Q_OS_ANDROID
+  // 点输入框弹的是系统软键盘，横屏下它会盖住频率区，而调频是最高频的动作。
+  // 所以手机端只读，手输一律走旁边「键盘」那颗自建 12 键。
+  freq_edit_->setReadOnly(true);
+  freq_edit_->setPlaceholderText("点「键盘」输频，如 145.500");
+#endif
   connect(freq_edit_, &QLineEdit::returnPressed, this, &MainWindow::onManualFreq);
   entry_row->addWidget(freq_edit_, 1);
+  auto* pad = new QPushButton("键盘", deck);
+  pad->setMinimumSize(56, 30);
+  connect(pad, &QPushButton::clicked, this, &MainWindow::onFrequencyKeypad);
+  entry_row->addWidget(pad);
   auto* go = new QPushButton("GO", deck);
   go->setMinimumSize(48, 30);
   connect(go, &QPushButton::clicked, this, &MainWindow::onManualFreq);
@@ -419,25 +500,21 @@ QHBoxLayout* MainWindow::buildModeRow(QWidget* parent) {
   // 行 1：模式组（回读驱动）+ 中继频差方向 + 中继/亚音对话框
   auto* modes = new QHBoxLayout();
   modes->setSpacing(6);
-  const std::pair<const char*, radio::core::civ::Mode> kModes[] = {
-      {"LSB", radio::core::civ::Mode::LSB}, {"USB", radio::core::civ::Mode::USB},
-      {"AM", radio::core::civ::Mode::AM},   {"CW", radio::core::civ::Mode::CW},
-      {"FM", radio::core::civ::Mode::FM},   {"WFM", radio::core::civ::Mode::WFM}};
-  for (const auto& [name, m] : kModes) {
-    auto* btn = new QPushButton(name, parent);
+  const auto radio_modes = radio::modes::ModeRegistry::instance().snapshot();
+  for (const auto& spec : radio_modes) {
+    if (spec.family != radio::modes::ModeFamily::Radio || !spec.civ_mode) continue;
+    auto* btn = new QPushButton(QString::fromStdString(spec.name), parent);
     btn->setCheckable(true);
     // 独占：制式互斥这件事不能只靠回读。点了就 setChecked(true)，而唯一的
     // 取消路径在 syncTogglesFromState()——链路没通（电台关机 / UDP 对端不应答）
     // 就一帧回读都没有，连点几个就同时亮几个（2026-10-31 真机）。
     btn->setAutoExclusive(true);
     btn->setMinimumSize(56, 34);
-    const auto mode = m;
-    connect(btn, &QPushButton::clicked, this, [this, btn, mode] {
-      session_.setMode(mode);
-      btn->setChecked(true);  // 乐观更新，250ms 回读纠偏
-    });
+    const auto mode = *spec.civ_mode;
+    const QString id = QString::fromStdString(spec.id);
+    connect(btn, &QPushButton::clicked, this, [this, id] { activateMode(id); });
     mode_btns_.push_back(btn);
-    mode_vals_.push_back(m);
+    mode_vals_.push_back(mode);
     modes->addWidget(btn);
   }
   modes->addSpacing(12);

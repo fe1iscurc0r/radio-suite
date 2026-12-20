@@ -287,49 +287,72 @@ TEST_CASE("civ: menu item frames and response", "[civ][menu]") {
 
 TEST_CASE("civ: memory channel encode/decode", "[civ][memory]") {
   civ::MemoryChannel m;
+  m.group = 1;
   m.channel = 5;
   m.freq_hz = 7'050'000;
   m.mode = civ::Mode::LSB;
   m.filter = 1;
+  // 写侧把"未设"解析成电台默认（88.5 Hz / DTCS 023），读回带的是已解析值——
+  // 所以 roundtrip 相等要求这几个字段显式给值。
+  m.tone_freq_centihz = 8850;
+  m.tsql_freq_centihz = 8850;
+  m.dtcs_code = 23;
   m.name = "TEST";
 
-  const std::vector<uint8_t> body = {
-      0x1A, 0x00,              // cmd + sub
-      0x00, 0x05,              // channel BCD2
-      0x00,                    // scan
-      0x00, 0x00, 0x05, 0x07, 0x00,  // freq 5B LSB-first
-      0x00, 0x01,              // mode / filter（BCD1）
-      0x00,                    // data<<4 | tone
-      0x00, 0x00, 0x00,        // tone freq BCD3
-      0x00, 0x00, 0x00,        // tsql freq BCD3
-      'T', 'E', 'S', 'T', 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,  // name 10B
-      0x00};                   // 第 26 字节保留
+  // 新形状（W7.4a，真机捕获核对）：地址=组2B+信道2B BCD；record=select+块47×2+名16。
+  // record 的字节级正确性由 test_memory_record 对真机 ACK 帧逐字节钉死；
+  // 这里钉的是 MemoryChannel → 写字段的映射、帧拼装与读/选台帧。
+  const auto record = civ::buildMemoryWriteRecord(civ::memoryWriteFieldsFrom(m));
+  REQUIRE(record.size() == 111);
+  const auto freq_bcd = civ::freqToBcd5(m.freq_hz);
+  REQUIRE(freq_bcd.has_value());
+  const auto slice = [&](int off, int len) {
+    return toHex(std::vector<uint8_t>(record.begin() + off, record.begin() + off + len));
+  };
+  CHECK(slice(1, 5) == toHex(std::vector<uint8_t>(freq_bcd->begin(), freq_bcd->end())));
+  CHECK(record[6] == static_cast<uint8_t>(civ::Mode::LSB));  // 裸 CI-V 码，不再 BCD
+  CHECK(record[7] == 1);                                     // filter 裸字节
+  CHECK(slice(11, 3) == "000885");  // 未设 tone → 电台默认 88.5 Hz（0.1 Hz 单位）
+  CHECK(slice(17, 3) == "000023");  // 未设 dtcs → 023
+  CHECK(record[95] == 'T');         // name 在两份块之后（record[95..110]）
+  CHECK(record[99] == 0x20);        // 空格补齐，不是 \0
+
+  const std::vector<uint8_t> body = [&] {
+    std::vector<uint8_t> b{0x1A, 0x00, 0x00, 0x01, 0x00, 0x05};
+    b.insert(b.end(), record.begin(), record.end());
+    return b;
+  }();
   CHECK(civ::writeMemoryChannelFrame(m, 0xA4, 0xE0) ==
         civ::buildFrame(0xA4, 0xE0, body));
-  CHECK(toHex(civ::readMemoryChannelFrame(5, 0xA4, 0xE0)) ==
-        "fefea4e01a000005fd");
+  CHECK(toHex(civ::readMemoryChannelFrame(1, 5, 0xA4, 0xE0)) ==
+        "fefea4e01a0000010005fd");
   CHECK(toHex(civ::selectMemoryGroupFrame(3, 0xA4, 0xE0)) ==
         "fefea4e008a00003fd");
   CHECK(toHex(civ::selectMemoryChannelFrame(7, 0xA4, 0xE0)) ==
         "fefea4e0080007fd");
 
-  // 应答 payload：sub + channel(2) + 26 字节内容块（memory.py:parse_memory_contents_response）
+  // 组缺失必须拒发（上游口径：绝不静默写 group 0）
+  civ::MemoryChannel no_group = m;
+  no_group.group = -1;
+  CHECK(civ::writeMemoryChannelFrame(no_group, 0xA4, 0xE0).empty());
+
+  // 应答 payload：sub + 地址(4) + record(111)；空槽 = sub + 地址(4) + FF
   civ::CivFrame resp;
   resp.cmd = 0x1A;
-  resp.payload = {0x00, 0x00, 0x05,  // sub + channel(2)
-                  0x00,             // scan
-                  0x00, 0x00, 0x05, 0x07, 0x00,
-                  0x00, 0x01, 0x00,
-                  0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                  'T', 'E', 'S', 'T', 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                  0x00};
+  resp.payload = {0x00, 0x00, 0x01, 0x00, 0x05};
+  resp.payload.insert(resp.payload.end(), record.begin(), record.end());
   auto got = civ::parseMemoryChannelResponse(resp);
   REQUIRE(got.has_value());
   CHECK(*got == m);
 
+  civ::CivFrame empty_resp;
+  empty_resp.cmd = 0x1A;
+  empty_resp.payload = {0x00, 0x00, 0x01, 0x00, 0x05, 0xFF};  // 空槽（真机口径 FF）
+  CHECK_FALSE(civ::parseMemoryChannelResponse(empty_resp).has_value());
+
   civ::CivFrame short_resp;
   short_resp.cmd = 0x1A;
-  short_resp.payload = {0x00, 0x00, 0x05, 0x00};
+  short_resp.payload = {0x00, 0x00, 0x01, 0x00, 0x05, 0x00};
   CHECK_FALSE(civ::parseMemoryChannelResponse(short_resp).has_value());
 }
 

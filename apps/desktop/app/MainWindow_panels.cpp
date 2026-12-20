@@ -11,16 +11,23 @@
 #include "app/kanban_panel.h"
 #include "app/memory_channel.h"
 #include "app/meter_widgets.h"
+#include "app/mode_buttons.h"
 #include "app/network_audio.h"
 #include "app/self_check_dialog.h"
 #include "app/set_mode_dialog.h"
+#include "app/sidecar_dialog.h"
+#include "app/signal_workbench.h"
 #include "app/sstv_dialog.h"
+#include "app/satellite_panel.h"
+#include "app/satellite_tracker.h"
+#include "app/scanner_workbench.h"
 #include "app/touch_dialog.h"
 #include "app/voice_memory.h"
 #include "app/wsjtx_panel.h"
 #include "aprs/aprs.h"
 #include "audio/audio_in.h"
 #include "audio/audio_out.h"
+#include "modes/mode_registry.h"
 #include "ui_common/app_settings.h"
 
 #include <QDialog>
@@ -120,7 +127,15 @@ void MainWindow::buildDesktopUi() {
   main_col->addLayout(func_block);
 
   waterfall_ = new WaterfallWidget(central);
+  waterfall_->setSampleRate(48000.0);
+  waterfall_->setFftSize(static_cast<int>(kFftSize));
   waterfall_->setDbRange(-110.0f, -10.0f);
+  {
+    // 色标：设置键 ui/waterfall_map（classic/turbo/viridis/inferno/grey/sdrpp/navy/amber/paper）
+    const QByteArray map_name =
+        radio::ui::appSettings().value("ui/waterfall_map").toString().toUtf8();
+    waterfall_->setColorMap(radio::app::waterfallMapFromName(map_name.constData()));
+  }
   waterfall_->setMinimumHeight(260);
   waterfall_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
   main_col->addWidget(waterfall_, 1);
@@ -169,7 +184,35 @@ void MainWindow::buildDesktopUi() {
   root->addLayout(body, 1);
 
   status_label_ = new QLabel(radio::app::linkStatusText(link_), central);
-  root->addWidget(status_label_);
+  auto* status_row = new QHBoxLayout();
+  status_row->addWidget(status_label_);
+  auto* signal_button_ = new QPushButton("信号工作台", central);
+  signal_button_->setToolTip("BPSK/QPSK 合成信号：质量分、频偏、EVM、星座图");
+  connect(signal_button_, &QPushButton::clicked, this, [this] {
+    radio::app::SignalWorkbench dlg(this);
+    dlg.exec();
+  });
+  status_row->addWidget(signal_button_);
+  auto* scanner_button_ = new QPushButton("扫描器", central);
+  scanner_button_->setToolTip("IQ 文件预设信道扫描：功率/SNR/峰值偏移");
+  connect(scanner_button_, &QPushButton::clicked, this, [this] {
+    // 把主窗 APRS 地图传给扫描器：带位置的预设信道可在地图上标注（WO-276 P5）
+    radio::app::ScannerWorkbench dlg(
+        this, aprs_panel_ ? aprs_panel_->mapWidget() : nullptr);
+    dlg.exec();
+  });
+  status_row->addWidget(scanner_button_);
+  auto* sidecar_button_ = new QPushButton("引擎", central);
+  sidecar_button_->setObjectName("sidecarButton");
+  sidecar_button_->setToolTip(
+      "rigplane sidecar 起停与健康探测（关闭本面板即回收它拉起的进程）");
+  connect(sidecar_button_, &QPushButton::clicked, this, [this] {
+    radio::app::SidecarDialog dlg(this);
+    dlg.exec();
+  });
+  status_row->addWidget(sidecar_button_);
+  status_row->addStretch(1);
+  root->addLayout(status_row);
 
   setCentralWidget(central);
   setMinimumSize(1180, 860);
@@ -404,45 +447,109 @@ QPushButton* MainWindow::makeBigButton(QWidget* parent, const QString& text,
   return b;
 }
 
+void MainWindow::activateMode(const QString& id) {
+  const auto spec = radio::modes::ModeRegistry::instance().find(id.toStdString());
+  if (!spec) return;
+  using radio::modes::ModeAction;
+  switch (spec->action) {
+    case ModeAction::SetCivMode:
+      if (spec->civ_mode) session_.setMode(*spec->civ_mode);
+      break;
+    case ModeAction::OpenFt8:
+      // 正常点击走按钮 toggled 接线；这里只供程序按 id 调用
+      if (ft8_big_btn_) ft8_big_btn_->setChecked(!ft8_big_btn_->isChecked());
+      break;
+    case ModeAction::OpenAprs:
+      if (aprs_big_btn_) aprs_big_btn_->setChecked(!aprs_big_btn_->isChecked());
+      break;
+    case ModeAction::OpenSstv: {
+      SstvDialog dlg(&session_, this);
+      dlg.exec();
+      break;
+    }
+    case ModeAction::OpenDtmf: {
+      DtmfDialog dlg(this);
+      dlg.exec();
+      break;
+    }
+    case ModeAction::OpenCwKeyer: {
+      radio::app::CwKeyerDialog dlg(&session_, this);
+      dlg.exec();
+      break;
+    }
+    case ModeAction::None:
+      break;  // dummy/插件只登记、不伪装成任何电台命令
+  }
+}
+
 std::vector<QPushButton*> MainWindow::buildBigButtons(QWidget* parent) {
-  aprs_big_btn_ = makeBigButton(parent, "APRS\n台流", QColor(0x00, 0x69, 0x7c));
-  aprs_big_btn_->setToolTip("APRS 工作台：地图/台站/消息/过滤器/RF+iGate");
+  // WO-276 P3：五个工作流大按键由注册表生成；新增模式只改表，不改这里。
+  workflow_btns_.clear();
+  for (auto& entry : radio::app::makeWorkflowModeButtons(parent)) {
+    const QString id = QString::fromStdString(entry.id);
+    workflow_btns_[id] = entry.button;
+    const auto spec = radio::modes::ModeRegistry::instance().find(entry.id);
+    const bool panel_toggle = spec && (spec->action == radio::modes::ModeAction::OpenFt8 ||
+                                       spec->action == radio::modes::ModeAction::OpenAprs);
+    if (!panel_toggle)
+      connect(entry.button, &QPushButton::clicked, this,
+              [this, id] { activateMode(id); });
+  }
+  aprs_big_btn_ = workflow_btns_["workflow.aprs"];
+  ft8_big_btn_ = workflow_btns_["workflow.ft8"];
+  sstv_big_btn_ = workflow_btns_["workflow.sstv"];
+  dtmf_big_btn_ = workflow_btns_["workflow.dtmf"];
+  auto* cw_big_btn_ = workflow_btns_["workflow.cw"];
+  // 扫描/信号工作台原来只有桌面状态栏入口，而手机端**没有状态栏**——
+  // `buildAndroidUi()` 又整体在 `#ifdef Q_OS_ANDROID` 内，于是这两个工作台
+  // 在手机上根本进不去。入口落在共享的 buildBigButtons 里，两端一起补齐。
+  auto* scan_big_btn_ = makeBigButton(parent, "扫描\n台", QColor(0x0d, 0x47, 0xa1));
+  scan_big_btn_->setObjectName(QStringLiteral("bigScan"));
+  scan_big_btn_->setToolTip("IQ 文件预置信道扫描：占用/SNR/频偏");
+  connect(scan_big_btn_, &QPushButton::clicked, this, [this] {
+    // 与桌面状态栏同口径：把 APRS 地图交给扫描台，预置信道落点能在图上标注
+    radio::app::ScannerWorkbench dlg(
+        this, aprs_panel_ ? aprs_panel_->mapWidget() : nullptr);
+    dlg.exec();
+  });
+  auto* sig_big_btn_ = makeBigButton(parent, "信号\n工作台", QColor(0x00, 0x53, 0x6f));
+  sig_big_btn_->setObjectName(QStringLiteral("bigSignal"));
+  sig_big_btn_->setToolTip("BPSK/QPSK 合成信号：解调比特、频偏、EVM、眼图");
+  connect(sig_big_btn_, &QPushButton::clicked, this, [this] {
+    radio::app::SignalWorkbench dlg(this);
+    dlg.exec();
+  });
+#ifdef RADIO_SUITE_HAVE_SIDECAR_WS
+  // 无 qtwebsockets 的套件（Android 6.7.3 当前形态）里连数据通路都编不出来，
+  // 而手机端起停本机 Python 又无意义——所以**没有 WS 就不给这个入口**，
+  // 不要让用户点进一个半残面板。
+  auto* engine_big_btn_ = makeBigButton(parent, "引擎\nsidecar", QColor(0x3e, 0x27, 0x23));
+  engine_big_btn_->setObjectName(QStringLiteral("bigEngine"));
+  engine_big_btn_->setToolTip(
+      "rigplane sidecar：连局域网里另一台机器上的实例（手机端只能走 attach）");
+  connect(engine_big_btn_, &QPushButton::clicked, this, [this] {
+    radio::app::SidecarDialog dlg(this);
+    dlg.exec();
+  });
+#endif
   wsjtx_big_btn_ = makeBigButton(parent, "WSJT-X\n接入", QColor(0x1a, 0x23, 0x7e));
   wsjtx_big_btn_->setToolTip("WSJT-X UDP：解码/QSO/WSPR + Reply/Halt/FreeText");
   kanban_big_btn_ = makeBigButton(parent, "看板\nPSDR", QColor(0x2b, 0x5f, 0x77));
-  kanban_big_btn_->setToolTip("看板：PSDR 进度 + 备忘录（数据源：课表服务 :8787，没起会显示降级提示）");
-  ft8_big_btn_ = makeBigButton(parent, "FT8\n本机", QColor(0x10, 0x51, 0x6b));
-  ft8_big_btn_->setToolTip("FT8 本机解码：50003 下行音频直接解，不需要 WSJT-X");
-  sstv_big_btn_ = makeBigButton(parent, "SSTV\n发送", QColor(0x8e, 0x24, 0xaa));
-  sstv_big_btn_->setToolTip("慢扫描电视：图片→Robot36 音频（发送/接收解码）");
-  dtmf_big_btn_ = makeBigButton(parent, "DTMF\n拨号", QColor(0x00, 0x69, 0x5c));
-  dtmf_big_btn_->setToolTip("双音多频小键盘（ITU Q.23，生成 .wav）");
+  kanban_big_btn_->setToolTip(
+      "看板：PSDR 进度 + 备忘录（数据源：课表服务 :8787，没起会显示降级提示）");
   auto* voice_big_btn_ = makeBigButton(parent, "VOICE\n录音", QColor(0x4a, 0x14, 0x8c));
   voice_big_btn_->setToolTip("Voice Memory：录音/列表/播放/门禁编排发射（原厂件）");
-  auto* cw_big_btn_ = makeBigButton(parent, "CW\n键控", QColor(0x5d, 0x40, 0x37));
-  cw_big_btn_->setToolTip("CW Keyer：0x17 文本发送 + 键速/侧音/半插入（原厂件）");
   auto* set_big_btn_ = makeBigButton(parent, "SET\n设置", QColor(0x37, 0x47, 0x4f));
   set_big_btn_->setToolTip("Set Mode 深设置树：0x1A 0x05 菜单项读写（原厂件）");
   auto* memch_big_btn_ = makeBigButton(parent, "MEM\n信道", QColor(0x00, 0x69, 0x5c));
   memch_big_btn_->setToolTip("记忆信道：0x1A 0x00 内容读写 + 0x08 组/信道选择（原厂件）");
+  auto* sat_big_btn_ = makeBigButton(parent, "卫星\n跟踪", QColor(0x1b, 0x5e, 0x20));
+  sat_big_btn_->setToolTip("卫星过境/多普勒：星历缓存 + 填频（只填不发射）");
   auto* check_big_btn_ = makeBigButton(parent, "自检\n台账", QColor(0x33, 0x2a, 0x1f));
   check_big_btn_->setToolTip(
       "链路与权限台账：这台设备上每条能力是真能用、被降级还是压根没编进来");
-  connect(sstv_big_btn_, &QPushButton::clicked, this, [this] {
-    // 与主会话共享（真机时同一条链）；SstvDialog 改持裸指针+父窗口生命周期
-    SstvDialog dlg(&session_, this);
-    dlg.exec();
-  });
-  connect(dtmf_big_btn_, &QPushButton::clicked, this, [this] {
-    DtmfDialog dlg(this);
-    dlg.exec();
-  });
   connect(voice_big_btn_, &QPushButton::clicked, this, [this] {
     VoiceMemoryDialog dlg(&session_, this);
-    dlg.exec();
-  });
-  connect(cw_big_btn_, &QPushButton::clicked, this, [this] {
-    radio::app::CwKeyerDialog dlg(&session_, this);
     dlg.exec();
   });
   connect(set_big_btn_, &QPushButton::clicked, this, [this] {
@@ -457,6 +564,45 @@ std::vector<QPushButton*> MainWindow::buildBigButtons(QWidget* parent) {
     radio::app::SelfCheckDialog dlg([this] { return selfCheckInput(); }, this);
     dlg.exec();
   });
+  connect(sat_big_btn_, &QPushButton::clicked, this, [this] {
+    // 卫星页：填频只填不发射（A-2.8 口径），发射仍走 SafetyGate 两击门禁
+    QDialog dlg(this);
+    auto* lay = new QVBoxLayout(&dlg);
+    auto* panel = new radio::app::SatellitePanel(&dlg);
+    lay->addWidget(panel);
+    connect(panel, &radio::app::SatellitePanel::requestFill, this,
+            [this](double rx, double tx, const QString& note) {
+              session_.tuneTo(static_cast<uint64_t>(rx));
+              flashStatus(QString("%1：RX 已填 %2 Hz（TX 预补偿 %3 Hz，只填不发射）")
+                              .arg(note)
+                              .arg(rx, 0, 'f', 0)
+                              .arg(tx, 0, 'f', 0),
+                          false);
+            });
+    // W2.4：跟踪的写频由 SatelliteTracker 执行（死区/最小间隔/发射中拒写走策略层），
+    // 面板只负责开与停和显示；面板一关就停，不许在看不见的地方继续写电台。
+    connect(satTracker(), &radio::app::SatelliteTracker::statusChanged, panel,
+            &radio::app::SatellitePanel::setTrackerStatus, Qt::UniqueConnection);
+    connect(satTracker(), &radio::app::SatelliteTracker::trackingStopped, panel,
+            [this, panel](const QString& reason) {
+              panel->setTrackingActive(false);
+              flashStatus(QString("卫星跟踪已停：%1").arg(reason), false);
+            });
+    connect(panel, &QObject::destroyed, this, [this] {
+      if (sat_tracker_) sat_tracker_->stop("面板已关闭");
+    });
+    connect(panel, &radio::app::SatellitePanel::trackToggled, this,
+            [this, panel](bool on) {
+              auto* tr = satTracker();
+              if (!on) {
+                tr->stop("手动停止");
+                return;
+              }
+              tr->start(panel->currentTle(), panel->station(),
+                        panel->nominalDownlinkHz());
+            });
+    dlg.setWindowTitle("卫星跟踪");
+    dlg.exec();  });
 
   // 面板大按键切换显隐（独立顶层窗）
   // 三个面板互斥：手机上一屏放不下两扇独立窗，开一个就收掉另外两个
@@ -509,9 +655,23 @@ std::vector<QPushButton*> MainWindow::buildBigButtons(QWidget* parent) {
       kanban_panel_->refresh();
     }
   });
-  return {aprs_big_btn_, wsjtx_big_btn_, ft8_big_btn_, kanban_big_btn_, sstv_big_btn_,
-          dtmf_big_btn_, voice_big_btn_, cw_big_btn_, set_big_btn_,
-          memch_big_btn_, check_big_btn_};
+  std::vector<QPushButton*> out{aprs_big_btn_,
+                                scan_big_btn_,
+                                sig_big_btn_,
+                                wsjtx_big_btn_,
+                                ft8_big_btn_,
+                                kanban_big_btn_,
+                                sstv_big_btn_,
+                                dtmf_big_btn_,
+                                voice_big_btn_,
+                                cw_big_btn_,
+                                set_big_btn_,
+                                memch_big_btn_,
+                                check_big_btn_};
+#ifdef RADIO_SUITE_HAVE_SIDECAR_WS
+  out.push_back(engine_big_btn_);  // 无 qtwebsockets 的套件里没有这个入口
+#endif
+  return out;
 }
 
 #ifdef RADIO_SUITE_HAVE_LOGBOOK

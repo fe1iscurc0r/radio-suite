@@ -11,6 +11,8 @@
 #include <QSpinBox>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 #include "session/session.h"
 #include "app/touch_dialog.h"
 
@@ -62,10 +64,26 @@ MemoryChannelDialog::MemoryChannelDialog(RadioSession* session, QWidget* parent)
   filter_->setValue(1);
   form->addRow("滤波器", filter_);
 
-  scan_ = new QSpinBox(this);
-  scan_->setObjectName("mem_scan");
-  scan_->setRange(0, 255);
-  form->addRow("Scan", scan_);
+  duplex_ = new QComboBox(this);
+  duplex_->setObjectName("mem_duplex");
+  duplex_->addItem("OFF", 0);
+  duplex_->addItem("DUP-", 1);
+  duplex_->addItem("DUP+", 2);
+  form->addRow("双工", duplex_);
+
+  offset_khz_ = new QDoubleSpinBox(this);
+  offset_khz_->setObjectName("mem_offset");
+  offset_khz_->setRange(0.0, 39.99);  // 100 Hz 步进；3 字节 BCD 上限
+  offset_khz_->setDecimals(2);
+  offset_khz_->setSingleStep(0.1);
+  offset_khz_->setSuffix(" kHz");
+  form->addRow("差频", offset_khz_);
+
+  dtcs_ = new QSpinBox(this);
+  dtcs_->setObjectName("mem_dtcs");
+  dtcs_->setRange(0, 777);
+  dtcs_->setValue(23);  // 0 = 未设 → 电台默认 023
+  form->addRow("DTCS 码", dtcs_);
 
   data_mode_ = new QSpinBox(this);
   data_mode_->setObjectName("mem_data");
@@ -79,13 +97,15 @@ MemoryChannelDialog::MemoryChannelDialog(RadioSession* session, QWidget* parent)
 
   name_ = new QLineEdit(this);
   name_->setObjectName("mem_name");
-  name_->setMaxLength(10);
-  name_->setPlaceholderText("≤10 ASCII");
+  name_->setMaxLength(16);
+  name_->setPlaceholderText("≤16 可打印 ASCII");
   form->addRow("名称", name_);
   root->addLayout(form);
 
   auto* hint = new QLabel(
-      "0x1A 0x00 读：<信道 BCD2>；写：信道 + 26 字节内容块。组选择 0x08 0xA0，信道 0x08。", this);
+      "0x1A 0x00 读/写：地址 = 组(2B BCD)+信道(2B BCD)；记录 = select + 47 字节块×2 + "
+      "16 字节名（2026-10-28 真机捕获核对）。组/信道均 0-99，组必须显式给。",
+      this);
   hint->setStyleSheet("color: #9e9e9e;");
   hint->setWordWrap(true);
   root->addWidget(hint);
@@ -122,17 +142,20 @@ MemoryChannelDialog::MemoryChannelDialog(RadioSession* session, QWidget* parent)
 void MemoryChannelDialog::readChannel() {
   pending_channel_ = channel_->value();
   apply_pending_ = true;
-  session_->readMemoryChannel(pending_channel_);
+  session_->readMemoryChannel(group_->value(), pending_channel_);
   syncFromState();
 }
 
 void MemoryChannelDialog::writeChannel() {
   radio::core::civ::MemoryChannel m;
+  m.group = group_->value();
   m.channel = channel_->value();
-  m.scan = scan_->value();
   m.freq_hz = static_cast<uint64_t>(freq_mhz_->value() * 1e6 + 0.5);
   m.mode = static_cast<radio::core::civ::Mode>(mode_->currentData().toInt());
   m.filter = filter_->value();
+  m.duplex = duplex_->currentData().toInt();
+  m.duplex_offset_hz = static_cast<uint32_t>(offset_khz_->value() * 1000.0 + 0.5);
+  m.dtcs_code = dtcs_->value();
   m.data_mode = data_mode_->value();
   m.tone_mode = tone_mode_->value();
   m.name = name_->text().toStdString();
@@ -153,20 +176,25 @@ void MemoryChannelDialog::syncFromState() {
   if (m.channel != pending_channel_) return;
   apply_pending_ = false;
   readback_->setText(
-      QString("回读：CH%1 %2 · %3 · filter %4 · DATA %5 · Tone %6 · %7")
+      QString("回读：G%1 CH%2 %3 · %4 · filter %5 · DUP %6 · DATA %7 · Tone %8 · DTCS %9 · %10")
+          .arg(m.group)
           .arg(m.channel)
           .arg(m.freq_hz / 1e6, 0, 'f', 6)
           .arg(radio::core::civ::modeName(m.mode))
           .arg(m.filter)
+          .arg(m.duplex)
           .arg(m.data_mode)
           .arg(m.tone_mode)
+          .arg(m.dtcs_code)
           .arg(QString::fromStdString(m.name)));
 
   // 回读后把内容灌回表单（写后确认也是同一路径）
   freq_mhz_->setValue(m.freq_hz / 1e6);
   mode_->setCurrentIndex(mode_->findData(static_cast<int>(m.mode)));
   filter_->setValue(m.filter);
-  scan_->setValue(m.scan);
+  duplex_->setCurrentIndex(std::max(0, duplex_->findData(m.duplex)));
+  offset_khz_->setValue(m.duplex_offset_hz / 1000.0);
+  dtcs_->setValue(m.dtcs_code);
   data_mode_->setValue(m.data_mode);
   tone_mode_->setValue(m.tone_mode);
   if (!m.name.empty()) name_->setText(QString::fromStdString(m.name));

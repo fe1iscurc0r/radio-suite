@@ -21,7 +21,9 @@ C10 全部通过，并补了两个新根因的修复（下拉弹窗触摸错位�
 「日志」页签在手机上出得来、记 QSO 真写进库，17:53 顺带验了同页的 ADIF 导出
 （走系统 SAF 选择器，`content://` 直写成功）。**其余每一条仍是
 PC 上静态核对的「代码事实」，没有真机结论。** 条目里写「现状」的部分只记录源码行号、aapt
-出包信息、jar 字节码，不代表真机行为。
+  出包信息、jar 字节码，不代表真机行为。
+
+**口径四档（WO-275 L1 起，2026-11-18）**：每条结论按四档记——「真机验通」（K4/C10/D1/D3/G-0 那批）、「LAN 假电台验通」（`tools/fake_rig`，验 fixtures 一致性与故障注入，不验真实抖动丢包/PTT 尾/音质保真）、「mock 验通」（只证代码路径）、「静态核对」（源码行号/aapt/jar 字节码）。**本清单历史条目未标注者 = 静态核对。**
 
 ## K4 · 真机首跑记录（2026-10-31，Redmi K40 / Android 13 / arm64-v8a / MIUI V14.0.6）
 
@@ -264,14 +266,22 @@ UDP 链路下会长成 `transport: udp · <电台 IP>`。
 桌面侧这条链路的旧结论已经翻了：早先记的「WASAPI 共享模式只拿到 57%/73% 样本」是
 **测量口径错**（把 `start()` 到首个回调之间的墙钟算成了丢样）。带时间戳探针重测：
 首个采集回调 **0.44–0.51 s** 才到（共享模式 `InitializeSharedAudioStream` 的启动开销），
-首帧之后 20 ms 恒定、预热 1 s 再测 2 s 的稳态样本预算 **100.1%**。定案见 PR #15
-（`fix/wasapi-capture-measurement`，**尚未合并**——本分支的
-`docs/notes/audio-capture-wasp-diagnosis.md` 还是旧版）。Android 的 AAudio 是另一套实现，
+首帧之后 20 ms 恒定、预热 1 s 再测 2 s 的稳态样本预算 **100.1%**。定案经
+**PR #59**（`fix/wasapi-capture-rebased`，**已于 2026-11-15 07:10Z 合入 main**）落地；
+原 **PR #15**（`fix/wasapi-capture-measurement`）是它的旧基线，**closed 且 merged=false**，
+增量被 #59 重挂带走。
+🔴 本节原文写的是「#15 尚未合并——本分支的
+`docs/notes/audio-capture-wasp-diagnosis.md` 还是旧版」，**两句现在都不成立**：
+诊断文档在 main 上已经是新版（含 0.44~0.51 s 首帧、稳态 100.1%、以及带首帧/预热/
+稳态量法的工具与 88% 达标线）。Android 的 AAudio 是另一套实现，
 这一节按同一个口径重测：先预热，再看稳态，别拿桌面数字当预期。
 
 - [ ] **B1 RECORD_AUDIO 运行时弹窗**
   代码事实：只在主窗构造时、权限状态为 `Undetermined` 才申请一次
-  （[apps/desktop/app/MainWindow.cpp:96-105](../apps/desktop/app/MainWindow.cpp#L96-L105) 的 `Q_OS_ANDROID` 块）。
+  （构造函数 `MainWindow::MainWindow` 里 `buildUi()` 之后那段 `#ifdef Q_OS_ANDROID`；
+  2026-11-16 实测位于 [apps/desktop/app/MainWindow.cpp:63-73](../apps/desktop/app/MainWindow.cpp#L63-L73)。
+  ⚠️ 原文写死的是 `:96-105`，已经飘了——**这条判据要看的是符号不是行号**：
+  `grep -n "QMicrophonePermission" apps/desktop/app/MainWindow.cpp`）。
   判定：全新安装首次启动**弹出**系统授权框；点「不允许」后应用照常起，且 FT8 面板选
   「本机麦克风」时如实失败/不产出解码行，**不崩、不静默假装在采集**。
   复测命令（先撤销再看行为）：
@@ -448,6 +458,116 @@ grep Qt6SerialPort_DIR build-android/CMakeCache.txt
 **「申请麦克风」出口验过**：撤销后冷启动，台账该行判 `缺失`（文案指向系统设置路径）；
 点按钮能重新唤起系统三选弹窗（拒绝 / 本次运行允许 / 仅在使用中允许）。取证时用
 **返回键取消 + `pm grant` 还原**，不替用户点隐私授权。
+
+---
+
+### 2b.2 等网络的一轮（三条，都不需要电台）
+
+**前提已成立（2026-11-15）**：手机连上了 PC 的移动热点，`wlan0` = `192.168.137.177/24`，
+PC 侧 `192.168.137.1`。上面 §2b.1 里「`wlan0: NO-CARRIER`，没连 AP」那条前提**已作废**，
+不要再拿它当这三条过不了的理由。逐条读数与可重跑走法见
+[evidence/2026-11-15-android-n1-n3/](../evidence/2026-11-15-android-n1-n3/README.md)。
+
+- [x] **N1 组播收包实证**（= §2b 判据②，判据①已通）—— **判据②通**；停收已定因为设备休眠（不是组播缺陷），
+  但锁屏挂机保活还没做，单列待办
+  操作：PC 起真 WSJT-X，或用我们的编码往 `224.0.0.1:2237` 发一包 Decode；
+  手机 WSJT-X 面板「开始监听」（默认组播）。
+  判定：面板**出解码行**。`"$ADB" logcat | grep -i multicast` 里本应用 uid 的
+  `acquireMulticastLock` 后面**不**该紧跟 `releaseMulticastLock`（一拿就放 = join 失败）。
+  ⚠️ 「join 成功」不算证据——不持锁时它也返回成功，必须有真的包进来。
+  **实测（16:06–16:09）**：`16:06:29.896 acquireMulticastLock uid=10332`，全程无 release；
+  16:06:47–55 发 5 收 4（面板真出了解码行），16:07:51–16:08:02 发 10 收 4。判据②到此成立。
+  **但同一轮抓到的新缺陷已定因**：16:07:56 之后**再收不到任何包**，
+  16:08:5x 发 6 收 0，16:09:04–06 **改单播直发手机 IP 也是 0 收** ——
+  说明不是组播/IGMP 的事。当晚补测：休眠态 ICMP **12 发 0 收**（整分钟全超时），
+  保持亮屏 **60 发 60 收**；同一状态下单播连发 110 秒，包一路到内核
+  （`rx_queue` 0→214016 字节，打满之后才开始 drops）——**链路上没有 70 秒这道墙**，
+  分界线是屏幕状态。应用侧另有一层：退到后台就不读 socket，`rx_queue` 只涨不消。
+  ⚠️ 原始那轮没记录屏幕状态，所以是「机制已实测且与症状逐条吻合」，不是逐字复现；
+  详见 `evidence/.../n1-rootcause.json`。
+  ⚠️ 别把「判据②打勾」读成「挂机收包可用」：亮屏能收 ≠ 锁屏还能收。
+  真正要修的产品缺口在**锁屏后挂机监听没有保活**——`multicast_lock.cpp` 只拿
+  `MulticastLock`（只关组播过滤，不保射频/CPU 醒着），缺 `WifiLock` +
+  `PARTIAL_WAKE_LOCK`，UI 也不提示「已经停收」。已单列为待办。
+
+- [ ] **N4 监听期保活（#121：WifiLock + PARTIAL_WAKE_LOCK）** —— **WifiLock 真机已确证拿到；
+  WakeLock 被这台 ROM 拒；灭屏能不能收到包还没量（缺同一网段的对端）**
+  操作：面板页 → WSJT-X 接入 → 「开始监听」（组播地址留 `224.0.0.1` 会 join 失败，
+  改「设置 → 组播/单播地址」填 `127.0.0.1` 即可——`bind` 用的始终是 `0.0.0.0`，
+  非组播值只是跳过 join，外部单播照样进得来）。
+  判定（**不看 UI，看系统侧**，UI 只是它的投影）：
+  ① `"$ADB" shell "dumpsys wifi | grep radio-suite-listen"` →
+  `WifiLock{radio-suite-listen type=4 uid=1000 workSource=WorkSource{10332}}`，`type=4` = `WIFI_MODE_FULL_HIGH_PERF`；
+  ② `"$ADB" shell "dumpsys power | grep radio-suite-listen"` → 这台机上**为空**（见下面的 ROM 事实）；
+  ③ 台账「锁屏保活」= 缺失，且文案点名缺哪把、为什么。
+  **实测（22:24，包 sha256 `9588b659…`，装后回拉字节一致）**：① 通、② 空、③ 通，台账原文
+  `缺一把（Wi-Fi 有 / CPU 无）：灭屏后 CPU 会 suspend、射频进省电，此时「监听中」不等于在收货。
+  newWakeLock 失败：java.lang.IllegalArgumentException: Must specify a valid wake lock level.`
+  ⚠️ 这一行的文案返工过一次，原因值得记：初版（包 `ab88a233…`）写的是「**这台机**实测一灭屏
+  就在 IP 层不收货」，把 M2012K11AC 上的测量结论硬编进**所有**安卓设备都会跑的运行时字符串——
+  在拿得到 wake lock 的机器上它就成了谎；OK 分支更糟，写的是「两把都在，**灭屏仍收**」，
+  等于拿「锁在手」当「实测到货」的绿灯，而那正是本条还没量的那一半。
+  现在 OK 分支只报锁的状态并明写「不等于已经验到灭屏真收到包」，`test_device_report.cpp`
+  加了 `CHECK_FALSE(含「仍收」)` 与 `CHECK_FALSE(含「这台机」)` 两条反向护栏；
+  变异对照：把过度断言的文案改回去 ⇒ #260 FAIL，改回后 263/263。
+  🔴 **ROM 事实（对着设备 dex 核过，不是猜的）**：这台 MIUI V140 / API 33 上
+  `PowerManager.validateWakeLockParameters` 接受的 level 集合是 `{1, 6, 10, 26, 32, 64, 128}`，
+  **AOSP 的第一项 0（`PARTIAL_WAKE_LOCK`）在这里不是合法值**。权限是齐的
+  （`aapt2 dump permissions` 里有 `android.permission.WAKE_LOCK`），所以这不是我们的 manifest 问题，
+  也不是「没弹窗」；不拿 level=1 去凑，因为 1 不是公开常量，凑上了也只在这台机上成立。
+  ⚠️ 顺带修掉一个**诊断说谎**的坑：`QJniObject::callObjectMethod` 会替调用方打印并清掉挂起的 Java 异常，
+  回头再 `ExceptionCheck` 就什么都没了——于是台账只能写「返回空对象」，把真原因说成另一个原因；
+  而 `acquire()` 若抛异常更会被当成成功、报「已持有」。现在两把锁都直接用 `JNIEnv` 调、异常自己接。
+  **还没做的那半**：灭屏后包能不能到内核（判据仍是 `rx_queue` 递增，走法同 N1 的
+  `evidence/2026-11-15-android-n1-n3/probe/`）。现在手机 Wi-Fi 只是 enabled、没连任何 AP，
+  PC 也不在当初那个 `192.168.137.0/24` 上，所以**这一条本轮没量，不许写成已通过**。
+  它决定的是「只有 WifiLock 够不够」：够 ⇒ 这把 ROM 拒掉的 WakeLock 只是遗憾；
+  不够 ⇒ #121 在这台机上只能靠前台服务之类的别的路子。
+
+- [ ] **N2 CI-V over TCP 端到端（无电台版，验 #30 那条链路）**
+  操作：PC 上 `ncat -l 4533`（或任何能收字节的 TCP 监听），记下 PC 的局域网 IP；
+  手机「连接…」→ 链路选「CI-V over TCP（串口网关透传）」→ 网关 IP 填 PC 的 IP →
+  保存 → 重启应用（TCP 档没有命令行开关）。
+  判定：① 状态栏从 `transport: mock` 变成 `transport: tcp · <PC-IP>:4533`；
+  ② 台账「当前链路」不再是 mock 那条降级文案；③ **杀掉 PC 上的监听**后 UI 如实显示
+  失联——这正是清单 G-6 判的事，`poll()` 里主动收状态就是为它写的。
+  ⚠️ 这条只证明「字节管道 + 链路状态如实」，**不证明任何电台语义**；CI-V 往返要真电台
+  （G-1…G-5），别拿它给 G 线打勾。
+  **现在卡在哪（2026-11-15）**：不是手机没连网，是 **PC 的 Windows 防火墙默认拦入站**。
+  PC→手机方向通（N1 的包就是 PC 发出去的），手机→PC 的 TCP 连不上。两条路都要用户拍板，
+  **本轮没动任何防火墙设置**：
+  **A** 开一条限定入站规则（只放 TCP 4533 / UDP 2237，来源限 `192.168.137.0/24`），
+  验的是真 Wi-Fi 路径；**B** `adb reverse tcp:4533 tcp:4533`，不动防火墙，但走 adb 隧道、
+  **绕开 Wi-Fi 这一段**，选它必须在结论里写明「未证 Wi-Fi 路径」。
+
+- [x] **N3 B1 撤销分支（按纠正后的走法）** —— **通（修好之后）**
+  操作：`"$ADB" shell pm revoke org.radiosuite.app android.permission.RECORD_AUDIO`
+  → **必须冷启动**（运行中撤销会被系统直接杀进程，见 §2b.1 最后两条）
+  → 进 FT8 面板选「本机麦克风」→ 开始解码。
+  判定：如实失败并给出去系统设置的路径（台账那一行显示 `缺失`），不崩、不静默。
+  验完 `pm grant` 还原，并回台账确认翻回 `可用`。
+  **修之前是不通的**：`Ft8Panel::openCapture()` 失败只 `emit statusMessage(...)`，
+  而 `MainWindow::flashStatus` 写的是**主窗顶栏**、3 秒后自动清空；面板在安卓上是
+  **盖住主窗的独立顶层窗**，所以手机上点「开始解码」**什么反馈都没有**。
+  修法：失败文案写进面板自己那一行（红字加粗）并留到下次动作，`statusMessage` 照发。
+  **实测（17:12，装的是含本修复的包）**：logcat 出全套拒绝链
+  （`Request denied by app op` → `getInputForAttr permission denied` →
+  `createRecord() ... error -1` → `AAUDIO_ERROR_INTERNAL`），面板显示
+  「FT8 麦克风采集启动失败（未授权或设备被占用）：去系统设置给本应用麦克风权限」，
+  按钮回到「开始解码」，不崩；台账该行 `缺失`，`pm grant` 后刷新翻回 `可用`。
+  三个取证坑（都实测过，走法与截图见 evidence 目录）：
+  ① `pm revoke` 必须写**全限定名**，简写报 `Unknown permission`；
+  ② 单设 `appops ... RECORD_AUDIO deny` **不管用**——进程不死、采集流照跑、logcat 无拒绝链，
+  必须 `pm revoke` + 系统弹窗点「拒绝」，让 MIUI 自己把 app-op 置成 `ignore`；
+  ③ 弹窗坐标别照截图估，用 `uiautomator dump` 取 `text="拒绝"` 的真实 bounds 再点。
+
+**本轮撤回的一个误判（留档免得再犯）**：曾把「解码表看着不动了」定成
+`WsjtxPanel` 三张表 `insertRow(0)` 后不回顶。**这个判断是错的**：Qt 6.8.3 离屏探针实测
+40 行 / 视口 4 行时 `insertRow(0)` 之后 `verticalScrollBar().value()` 仍是 0、
+`maximum()` 是 36；8 张真机截图逐张核对，**每一张都是最新行在顶**；加了
+`processEvents()` 的变异版本照样通过，说明那条回归测试是假测试。
+`wsjtx_panel.cpp` 与 `test_wsjtx_ui.cpp` 的改动**已全部回退**。
+「表看着不动」的真实原因是上面 N1 那条**收包停了**。
 
 ---
 
@@ -716,7 +836,23 @@ grep Qt6SerialPort_DIR build-android/CMakeCache.txt
   后再补一帧；同时把滚动页横向范围钉死为 0，手指横向抖动不再把整页拖偏、切掉左侧标签。
   **仍未验**：`fitDialog` 只对 `QBoxLayout`/`QFormLayout` 根布局生效（`QFileDialog` 这类
   系统对话框不在范围内，SSTV 选图仍走 Qt 自带文件框）；SSTV 选图与真实收发、APRS 地图
-  之外的联网功能仍未在手机上跑过。
+   之外的联网功能仍未在手机上跑过。
+
+### C-new — 本轮改动待真机复验（2026-12-19，`feat/android-parity`）
+
+改了三处手机可见行为，本地只能验到「编得过」，下面这些**必须装 APK 上真机**：
+
+| # | 验什么 | 怎么验 | 判据 |
+|---|---|---|---|
+| CN1 | 面板页不再被裁 | 竖屏进「面板」页，手指上下滚 | 13 个入口**全部可滚到**，最后一个（自检台架/引擎）不被底部页签吃掉；对照 §9.11 C1 的旧症状 |
+| CN2 | 扫描台入口 | 面板页点「扫描台」 | 对话框全屏弹出、能选 IQ 文件、`确定`/`取消` 可点（`fitDialog` 口径）；APRS 地图在扫描结果里能标注落点 |
+| CN3 | 信号工作台入口 | 面板页点「信号工作台」 | 同上；BPSK/QPSK 两模式可切 |
+| CN4 | 引擎入口**不该出现** | 面板页数一遍 | 当前 Android 套件（aqt 6.7.3）**没有 qtwebsockets** → `RADIO_SUITE_HAVE_SIDECAR_WS` 未定义 → 「引擎 sidecar」按钮**必须不存在**。若出现了说明宏传播错了 |
+| CN5 | 若补装了 websockets | 装完模块重新出 APK，进「引擎」页 | host 字段可填局域网另一台机器 IP；勾选 attach 后**点启动不应拉起任何本机进程**（QProcess 在 Android 无意义），应走 attach 探活；`/healthz` 通则显示版本，不通要有可读原因 |
+
+> 说明：`SidecarDialog` 在 Android 上的定位是**连远端 sidecar**（host 填局域网 PC），
+> 不是在本机 spawn Python——`spawnLocalRadioPlane()` 在这套运行时上本就无意义。
+> 若 CN5 验出 attach 通路可用，再把「本机起停」相关文案按平台裁掉。
 
 ---
 
@@ -909,8 +1045,51 @@ transport，见 K1）。第 1 条也顺带做了（对话框真返回表单内�
   active 时才切真实 PCM，与链路类型无关。看这条时**别拿瀑布当在线判据**，
   也别把假峰记成「链路正常」。
 
-以上七条（G-0…G-6）**一条都不许靠 mock 行为打勾**——那会写出假报告。G-0 过不了就说明
+以上七条（G-0…G-6）**一条都不许靠 mock 行为打勾**——那会写下假报告。G-0 过不了就说明
 偏好在安卓上没落地，回头查 D1 的 `run-as` 那条命令，别往下猜。
+
+## 7b. Gate G 的 LAN 假电台口径（WO-275 L1，2026-11-18）
+
+真机不在场时（§5 第 11 条硬件缺口），Gate G 行为判据可用 `tools/fake_rig`（假电台 LAN 化）
+先验到「LAN 假电台验通」档；限定词写在工具文件头（总纲 §4.3 红线）。以下为本机实测
+（2026-11-18，MSVC Release，`build/tools/fake_rig.exe`，`--selftest` = 内部真客户端
+Rsba1UdpTransport 握手→CI-V 往返）：
+
+| 条目 | 场景 | 实测 | 口径 |
+|---|---|---|---|
+| G-1'/G-2' | nominal + selftest | PASS：握手→认证→建流→CI-V 往返全通，回帧与 fixtures 同源 | LAN 假 |
+| G-3' | auth-deny | 预期 FAIL：登录被拒 result=1，客户端诚实报错不谎称在线 | LAN 假 |
+| G-4' | audio-rx-only | selftest PASS；「频谱非合成谱」的 UI 判定仍未验（需 app 出图） | LAN 假 |
+| G-5' | audio-loopback | selftest PASS；PTT 上行回喂的 UI 判定仍未验 | LAN 假 |
+| G-6'（#100） | silence-after-N | [silence] 注入成功（三信道静默、进程存活）；断链指示持续性的 UI 判定仍未验 | LAN 假 |
+| K3' | slow-handshake 3s/5s | selftest PASS（客户端 15s 容忍）；「UI 不提前显示在线」仍未验 | LAN 假 |
+| G-4/G-5'（flap） | flap | 断链→2s→同端口重绑，事件齐全；恢复行为与不谎报的 UI 判定仍未验 | LAN 假 |
+
+仍未验的统一原因：UI 侧判定需要手机/桌面 app 出证据（logcat/截屏），本机无 K40 连接。
+A-1.5（手机↔PC 跨机 nominal）未跑：无第二机位。A-1.8 的 APK 排除性未验（未出包），
+CMake 层面已保证：bench 开关默认 OFF、tools 不在 android 构建图内。
+
+## 7c. #101 滚动撕裂缓解（WO-275 §7.3 被批修法，2026-11-21）
+
+- **改了什么**：`MainWindow_android.cpp` 滚动事件里对顶层窗 `repaint()`（同步整窗重绘
+  + 整窗 flush），绕开部分区域 flush——x≈148 撕裂带的成因假设。仅安卓（`Q_OS_ANDROID`）、
+  仅滚动期生效；§7.1 证伪的是 `update()` 逐拍强绘（走脏区合并、桌面实测 paints=0），
+  `repaint()` 是同步硬绘，另一条路。
+- **口径**：**未验**。两个判定都要真机：①缝是否消失（W4.3 判别实验，缝仍在 ⇒ 推翻
+  partial-flush 假设并按 §7.2 停手记档）②滚动功耗/帧率不掉帧不发热（§7.3 功耗门）。
+  需 K40 出包实测（build-android 工具链已验通过，见 K4），判据：横屏翻页滚动期
+  观察左端 x≈148、`dumpsys gfxinfo` 帧率对照。
+
+## 7d. K40 真机首轮：LAN 假电台 + 卫星页（2026-11-22）
+
+证据：`evidence/2026-11-22-k40-lan/`（NOTES + 截屏 + 假电台退出小结）。
+
+- 装置：K40（M2012K11AC / Android 13），PC 热点 192.168.137.1、手机 .177；APK 由 `320c3f5` 交叉编译+签名，设备 base.apk 与产物 md5 一致（`985f17c…`）。
+- **A-1.5 半条通过**：假电台小结 `serial open: yes`、CI-V 上行 7648 帧、disconnects 0（60 s）→ 握手/认证/建流这一段按「LAN 假电台验通」记。
+  **状态回读不通过**：界面仍 0.000000 MHz / S -999 dBm / USB 0——回读没上屏，列为未决缺陷；下一步先看台账『回帧活性』那一行，把「没收到包」与「收到没上屏」切开。
+- **A-1.8 通过**：出包里 `fake_rig`/`fake_rsba1` 条目 0；`sqldrivers` 1。
+- 卫星页第 6 页签已在手机上出现（截图）；页内渲染/填频未截（设备中途从 USB 掉线）。
+- 未跑：A-1.6 silence-after-N、A-2.7 页内一帧、N4 灭屏、L4 三条定因实验。
 
 ---
 

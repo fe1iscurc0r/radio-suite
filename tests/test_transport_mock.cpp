@@ -382,14 +382,19 @@ TEST_CASE("mock: menu item and memory channel roundtrip", "[mock][menu][memory]"
   CHECK(mv->value == std::vector<uint8_t>{0x20});
 
   civ::MemoryChannel m;
+  m.group = 1;
   m.channel = 5;
   m.freq_hz = 7'050'000;
   m.mode = civ::Mode::LSB;
   m.filter = 1;
+  // 写侧把"未设"解析成电台默认（88.5 Hz / DTCS 023），读回带的是已解析值
+  m.tone_freq_centihz = 8850;
+  m.tsql_freq_centihz = 8850;
+  m.dtcs_code = 23;
   m.name = "TEST";
   frames.clear();
   mt.send(civ::writeMemoryChannelFrame(m));
-  mt.send(civ::readMemoryChannelFrame(5));
+  mt.send(civ::readMemoryChannelFrame(1, 5));
   mt.poll();
   REQUIRE(frames.size() == 2);
   CHECK(civ::isAck(frames[0]));
@@ -398,10 +403,13 @@ TEST_CASE("mock: menu item and memory channel roundtrip", "[mock][menu][memory]"
   CHECK(*got == m);
 
   frames.clear();
-  mt.send(civ::readMemoryChannelFrame(9));  // 未写入的信道 → NAK
+  mt.send(civ::readMemoryChannelFrame(1, 9));  // 未写入的信道 → 空槽 FF（真机口径）
   mt.poll();
   REQUIRE(frames.size() == 1);
-  CHECK(civ::isNak(frames[0]));
+  CHECK_FALSE(civ::isNak(frames[0]));
+  CHECK_FALSE(frames[0].payload.empty());
+  CHECK(frames[0].payload.back() == 0xFF);  // 地址后跟 FF = 该槽无内容
+  CHECK_FALSE(civ::parseMemoryChannelResponse(frames[0]).has_value());
 
   frames.clear();
   mt.send(civ::selectMemoryGroupFrame(3));

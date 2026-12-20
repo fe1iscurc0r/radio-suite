@@ -30,7 +30,9 @@ class MemoryChannelDialog : public QDialog {
   QDoubleSpinBox* freq_mhz_ = nullptr;
   QComboBox* mode_ = nullptr;
   QSpinBox* filter_ = nullptr;
-  QSpinBox* scan_ = nullptr;
+  QComboBox* duplex_ = nullptr;
+  QDoubleSpinBox* offset_khz_ = nullptr;
+  QSpinBox* dtcs_ = nullptr;
   QSpinBox* data_mode_ = nullptr;
   QSpinBox* tone_mode_ = nullptr;
   QLineEdit* name_ = nullptr;

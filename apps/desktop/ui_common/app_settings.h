@@ -43,6 +43,14 @@ inline QSettings appSettings() {
   return QSettings(QDir(settingsDir()).filePath(QStringLiteral("radio-suite.ini")),
                    QSettings::IniFormat);
 #else
+  // 测试/沙箱隔离：设了 RADIO_SUITE_SETTINGS_DIR 就改走该目录下的 ini，
+  // 不碰用户注册表。与本仓 RADIO_SUITE_APRS_DB 一类 kill switch 同风格。
+  if (qEnvironmentVariableIsSet("RADIO_SUITE_SETTINGS_DIR")) {
+    const QString dir = qEnvironmentVariable("RADIO_SUITE_SETTINGS_DIR");
+    QDir().mkpath(dir);
+    return QSettings(QDir(dir).filePath(QStringLiteral("radio-suite.ini")),
+                     QSettings::IniFormat);
+  }
   return QSettings(QStringLiteral("radio-suite"), QStringLiteral("radio-suite"));
 #endif
 }

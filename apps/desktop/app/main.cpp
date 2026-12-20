@@ -37,6 +37,15 @@ int main(int argc, char* argv[]) {
   QCommandLineOption python_opt("python", "Python 解释器（默认 PATH 上的 python）", "exe");
   QCommandLineOption headless_opt("headless", "无界面总线模式（M5 实现，当前占位）");
   QCommandLineOption bus_opt({"b", "bus"}, "总线端口（配合 --headless，M5）", "port");
+  QCommandLineOption iq_file_opt("iq-file",
+                                 "IQ 宽带源：文件回放（cu8/cs8/ci16/cu16/cf32/"
+                                 ".sigmf-data/双声道 WAV）；会持久化到 iq/source",
+                                 "path");
+  QCommandLineOption iq_rtl_opt("iq-rtl", "IQ 宽带源：rtl_tcp 电视棒 host[:port]",
+                                "endpoint");
+  QCommandLineOption iq_rate_opt("iq-rate", "IQ 采样率覆盖（Hz）", "hz");
+  QCommandLineOption iq_center_opt("iq-center", "IQ 中心频率覆盖（Hz）", "hz");
+  QCommandLineOption iq_off_opt("iq-off", "关闭 IQ 源并清掉持久化的 iq/* 设置");
   cli.addOption(mock_opt);
   cli.addOption(radio_opt);
   cli.addOption(radio_py_opt);
@@ -45,6 +54,11 @@ int main(int argc, char* argv[]) {
   cli.addOption(python_opt);
   cli.addOption(headless_opt);
   cli.addOption(bus_opt);
+  cli.addOption(iq_file_opt);
+  cli.addOption(iq_rtl_opt);
+  cli.addOption(iq_rate_opt);
+  cli.addOption(iq_center_opt);
+  cli.addOption(iq_off_opt);
   cli.addHelpOption();
   cli.process(app);
 
@@ -87,6 +101,21 @@ int main(int argc, char* argv[]) {
     qCritical() << "本构建没编入 bus（套件缺 Qt6::HttpServer），不支持 --headless/--bus";
     return 2;
 #endif
+  }
+
+  // WO-276 P2-b：IQ 宽带源命令行 → 持久化设置（主窗读 iq/* 决定是否接管频谱）
+  if (cli.isSet(iq_off_opt) || cli.isSet(iq_file_opt) || cli.isSet(iq_rtl_opt)) {
+    auto st = radio::ui::appSettings();
+    st.remove("iq/source");
+    st.remove("iq/sample_rate");
+    st.remove("iq/center_hz");
+    if (cli.isSet(iq_file_opt))
+      st.setValue("iq/source", "file:" + cli.value(iq_file_opt));
+    if (cli.isSet(iq_rtl_opt)) st.setValue("iq/source", "rtl:" + cli.value(iq_rtl_opt));
+    if (cli.isSet(iq_rate_opt))
+      st.setValue("iq/sample_rate", cli.value(iq_rate_opt).toDouble());
+    if (cli.isSet(iq_center_opt))
+      st.setValue("iq/center_hz", cli.value(iq_center_opt).toULongLong());
   }
 
   std::shared_ptr<radio::core::ICivTransport> transport =

@@ -9,6 +9,10 @@ add_executable(engine-spike
   engine_spike.cpp
   scope_wire.cpp)
 
+if(TARGET radio::engine)
+  target_link_libraries(engine-spike PRIVATE radio::engine)  # 版本哨兵已上移 engine 层
+endif()
+
 target_link_libraries(engine-spike PRIVATE
   Qt6::Widgets
   Qt6::Network

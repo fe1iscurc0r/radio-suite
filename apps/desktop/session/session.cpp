@@ -4,7 +4,21 @@
 #include <QDateTime>
 #include <QDebug>
 
+#include <chrono>
+
 namespace radio::app {
+namespace {
+
+// 链路活性只认单调时钟：墙上时钟会被 NTP/VM 挂起往回拨，一拨就出现
+// 「判死用的是拨前的 now、现场算 age 用的是拨后的 now」这种自相矛盾
+// （2026-11-27 在 WSL 上实测到：同一次运行里日期跨了几天）。
+uint64_t monoMs() {
+  static const auto t0 = std::chrono::steady_clock::now();
+  return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+      std::chrono::steady_clock::now() - t0).count()) + 1;  // +1：0 是「从未收到」的哨兵
+}
+
+}  // namespace
 
 RadioSession::RadioSession(std::shared_ptr<core::ICivTransport> transport,
                            uint8_t radio_addr, QObject* parent)
@@ -50,7 +64,7 @@ void RadioSession::stop() {
 
 qint64 RadioSession::replyAgeMs() const {
   if (last_rx_ms_ == 0) return -1;
-  return static_cast<qint64>(nowMs() - last_rx_ms_);
+  return static_cast<qint64>(monoMs() - last_rx_ms_);
 }
 
 void RadioSession::refreshLinkLiveness(uint64_t now) {
@@ -69,6 +83,9 @@ uint64_t RadioSession::nowMs() const {
 void RadioSession::pollRadio() {
   transport_->send(core::civ::readFreqFrame(radio_addr_));
   transport_->send(core::civ::readModeFrame(radio_addr_));
+  // PTT 方向必须回读：写 0x1C 只回 ACK，不回状态。以前这里不发读帧，
+  // 于是 store 的 ptt_on 永远是 false —— /api/state 对着正在发射的电台报「RX」。
+  transport_->send(core::civ::readPttFrame(radio_addr_));
   transport_->send(core::civ::readSmeterFrame(radio_addr_));
   transport_->send(core::civ::readMeterFrame(radio_addr_));
   // 功能开关回读（0x11 + 0x16 族 + 0x0F），mock/真机均支持裸查询
@@ -105,8 +122,8 @@ void RadioSession::pollRadio() {
 }
 
 void RadioSession::onTick() {
-  const uint64_t now = nowMs();
-  refreshLinkLiveness(now);
+  refreshLinkLiveness(monoMs());
+  const uint64_t now = nowMs();  // PTT 门禁仍用墙钟（对外可见的剩余秒数按墙钟走）
   const core::PttPhase before = gate_.phase();
   gate_.tick(now);
   const core::PttPhase after = gate_.phase();
@@ -125,7 +142,7 @@ void RadioSession::onFrame(std::span<const uint8_t> raw) {
   if (!f) return;
   // 任何能解析的回帧都算「电台还在说话」。解析不出的字节不算——那可能只是
   // 流错位，拿它续命会把断链显示成在线。
-  last_rx_ms_ = nowMs();
+  last_rx_ms_ = monoMs();
 
   core::RadioState s = store_.snapshot();
   bool changed = false;
@@ -250,13 +267,29 @@ void RadioSession::onFrame(std::span<const uint8_t> raw) {
         f->payload.empty() ? core::civ::kNak : f->payload.front();
     qWarning() << "radio NAK — 命令被拒（频段限制或参数），opcode=0x"
                << QString::number(rejected, 16);
+    // 设频被拒 = 电台没挪，store 里的频率就是真相，别让 pending 一直卡着发射
+    if (rejected == core::civ::kCmdSetFreq) pending_freq_hz_.reset();
     emit commandRejected(rejected);
   }
+  // 回读追上 target 了，pending 的使命结束（0x03 与 0x25 两条回读路都汇到这里）
+  if (pending_freq_hz_ && s.freq_hz == *pending_freq_hz_) pending_freq_hz_.reset();
   if (changed) {
     s.last_update_ms = nowMs();
     store_.update(s);
     emit stateChanged();
   }
+}
+
+bool RadioSession::txFrequencyAllowed(uint64_t& hz) const {
+  hz = store_.snapshot().freq_hz;
+  if (!core::SafetyGate::authorizeTx(hz)) return false;
+  // 设频帧已发、回读还没到：电台可能已经挪过去了，两个频率都得在业余段才放行。
+  // 只看 store 会漏放（实测 12 轮漏 10 轮）；只看 target 又会在电台 NAK 没挪时误放。
+  if (pending_freq_hz_ && !core::SafetyGate::authorizeTx(*pending_freq_hz_)) {
+    hz = *pending_freq_hz_;
+    return false;
+  }
+  return true;
 }
 
 void RadioSession::pttButtonPressed() {
@@ -268,8 +301,8 @@ void RadioSession::pttButtonPressed() {
     case core::PttPhase::ConfirmPending:
       if (gate_.confirmTx(now)) {
         // 发射门禁最后一道：非业余段（广播/航空等）可听不可发
-        const uint64_t hz = store_.snapshot().freq_hz;
-        if (!core::SafetyGate::authorizeTx(hz)) {
+        uint64_t hz = 0;
+        if (!txFrequencyAllowed(hz)) {
           gate_.requestRx(now);
           emit txBlocked(static_cast<quint64>(hz));
         } else {
@@ -286,12 +319,25 @@ void RadioSession::pttButtonPressed() {
   emit pttPhaseChanged(static_cast<int>(last_phase_));
 }
 
+void RadioSession::requestRxNow() {
+  // 「关发射」不等于「再按一次」。两下 pttButtonPressed() 从 Rx 出发是
+  // Rx→ConfirmPending→Tx，也就是说这个动作会把电台推向发射；从 Tx 出发则停在
+  // ConfirmPending（还 armed）。所以取消/关闭一律直接落 RX：
+  // ConfirmPending 只清门禁，不发 PTT ON；真在发才补一次 PTT OFF。
+  const uint64_t now = nowMs();
+  const bool was_tx = gate_.phase() == core::PttPhase::Tx;
+  gate_.requestRx(now);
+  if (was_tx) sendPtt(false);
+  last_phase_ = gate_.phase();
+  emit pttPhaseChanged(static_cast<int>(last_phase_));
+}
+
 bool RadioSession::beginScriptedTx() {
   const uint64_t now = nowMs();
   if (gate_.phase() != core::PttPhase::Tx) {
     if (!gate_.requestTx(now) || !gate_.confirmTx(now)) return false;
-    const uint64_t hz = store_.snapshot().freq_hz;
-    if (!core::SafetyGate::authorizeTx(hz)) {
+    uint64_t hz = 0;
+    if (!txFrequencyAllowed(hz)) {
       gate_.requestRx(now);
       last_phase_ = gate_.phase();
       emit pttPhaseChanged(static_cast<int>(last_phase_));
@@ -328,6 +374,7 @@ bool RadioSession::tuneTo(uint64_t hz) {
     return false;
   }
   transport_->send(core::civ::setFreqFrame(hz, radio_addr_));
+  pending_freq_hz_ = hz;  // 回读到之前，发射门禁按这个 target 一起校验
   transport_->poll();
   return true;
 }
@@ -587,22 +634,30 @@ void RadioSession::writeMenuItem(uint8_t group, uint8_t item,
 
 // ---------------- 记忆信道 ----------------
 
-void RadioSession::readMemoryChannel(int channel) {
-  if (channel < 0 || channel > 99) {
-    qWarning() << "readMemoryChannel out of range:" << channel;
+void RadioSession::readMemoryChannel(int group, int channel) {
+  if (group < 0 || group > 99 || channel < 0 || channel > 99) {
+    qWarning() << "readMemoryChannel out of range: group" << group << "channel" << channel;
     return;
   }
-  transport_->send(core::civ::readMemoryChannelFrame(channel, radio_addr_));
+  transport_->send(core::civ::readMemoryChannelFrame(group, channel, radio_addr_));
   transport_->poll();
 }
 
 void RadioSession::writeMemoryChannel(const core::civ::MemoryChannel& mem) {
-  if (mem.channel < 0 || mem.channel > 99) {
-    qWarning() << "writeMemoryChannel out of range:" << mem.channel;
+  // group 必须显式给（IC-705 分组记忆；上游口径：缺失直接拒，不静默写 group 0）
+  if (mem.group < 0 || mem.group > 99 || mem.channel < 0 || mem.channel > 99) {
+    qWarning() << "writeMemoryChannel out of range: group" << mem.group
+               << "channel" << mem.channel;
     return;
   }
-  transport_->send(core::civ::writeMemoryChannelFrame(mem, radio_addr_));
-  transport_->send(core::civ::readMemoryChannelFrame(mem.channel, radio_addr_));
+  const auto frame = core::civ::writeMemoryChannelFrame(mem, radio_addr_);
+  if (frame.empty()) {
+    // 帧构造器本地校验失败（会遭电台 NAK 的取值），不发送
+    qWarning() << "writeMemoryChannel: invalid channel content refused locally";
+    return;
+  }
+  transport_->send(frame);
+  transport_->send(core::civ::readMemoryChannelFrame(mem.group, mem.channel, radio_addr_));
   transport_->poll();
 }
 
