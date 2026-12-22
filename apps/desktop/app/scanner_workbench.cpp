@@ -4,6 +4,7 @@
 
 #include "app/iq_live_feed.h"
 #include "app/aprs_map.h"
+#include "app/touch_dialog.h"
 #include "dsp/iq_scanner.h"
 #include "iq/iq_file_source.h"
 
@@ -88,7 +89,12 @@ ScannerWorkbench::ScannerWorkbench(QWidget* parent, AprsMapWidget* map)
   source_row->addWidget(live_);
   source_row->addWidget(new QLabel("间隔", this));
   source_row->addWidget(interval_);
-  // 自动跳频 / 驻留时间（P5 尾巴）：只在实时连续扫描下有意义
+  root->addLayout(source_row);
+
+  // 自动跳频 / 驻留时间（P5 尾巴）：只在实时连续扫描下有意义。
+  // 单独一行——此前和上面挤在同一行（8 个控件），整行最小宽度超过手机横屏
+  // 873dp，导致 fitDialog 把水平滚动钉 0 之后整页右侧被裁（真机实测：
+  // 两个 spinbox 的上下箭头只露左半、预设信道文本被截断）。
   auto_hop_ = new QCheckBox("自动跳频", this);
   auto_hop_->setObjectName("autoHop");
   dwell_ = new QSpinBox(this);
@@ -97,10 +103,12 @@ ScannerWorkbench::ScannerWorkbench(QWidget* parent, AprsMapWidget* map)
   dwell_->setSingleStep(100);
   dwell_->setValue(1500);
   dwell_->setSuffix(" ms");
-  source_row->addWidget(auto_hop_);
-  source_row->addWidget(new QLabel("驻留", this));
-  source_row->addWidget(dwell_);
-  root->addLayout(source_row);
+  auto* hop_row = new QHBoxLayout();
+  hop_row->addWidget(auto_hop_);
+  hop_row->addWidget(new QLabel("驻留", this));
+  hop_row->addWidget(dwell_);
+  hop_row->addStretch(1);
+  root->addLayout(hop_row);
 
   auto* file_row = new QHBoxLayout();
   file_path_ = new QLineEdit(this);
@@ -180,6 +188,10 @@ ScannerWorkbench::ScannerWorkbench(QWidget* parent, AprsMapWidget* map)
   });
   live_->setEnabled(false);
   interval_->setEnabled(false);
+  // 手机没有系统标题栏/关闭按钮，且横屏可用区只有 843x376dp：本工作台控件多，
+  // 不套 fitDialog 就会被裁（真机实测：右侧 spinbox 箭头与彩色按钮出屏、底部
+  // 结果表只剩表头、且无处点关闭）。其余 14 个对话框早就走这个口径了。
+  radio::app::touch::fitDialog(this);
 }
 
 ScannerWorkbench::~ScannerWorkbench() = default;

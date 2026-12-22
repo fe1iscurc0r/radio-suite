@@ -4,6 +4,7 @@
 
 #include "app/constellation_widget.h"
 #include "app/iq_live_feed.h"
+#include "app/touch_dialog.h"
 #include "dsp/digital_signal.h"
 
 #include <QComboBox>
@@ -105,6 +106,9 @@ SignalWorkbench::SignalWorkbench(QWidget* parent) : QDialog(parent) {
     if (idx == 1) setLive(true); else setLive(false);
   });
   regenerate();
+  // 同 scanner_workbench：本工作台有星座/眼图两块画布加一排控件，
+  // 手机横屏 843x376dp 下不套 fitDialog 必然出屏，且没有关闭入口。
+  radio::app::touch::fitDialog(this);
 }
 
 SignalWorkbench::~SignalWorkbench() = default;

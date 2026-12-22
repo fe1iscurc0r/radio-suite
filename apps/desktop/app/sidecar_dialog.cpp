@@ -11,6 +11,7 @@
 #include <QSettings>
 #include <QSpinBox>
 #include <QVBoxLayout>
+#include "app/touch_dialog.h"
 #ifdef RADIO_SUITE_HAVE_SIDECAR_WS
 #include <QDoubleSpinBox>
 #endif
@@ -170,6 +171,9 @@ SidecarDialog::SidecarDialog(QWidget* parent) : QDialog(parent) {
 #endif
 
   loadSettings();
+  // 手机端本对话框是"连局域网 PC 上的 rigplane"（attach 远端），控件多且要能滚动。
+  // 与其余 14 个对话框同口径；不接的话手机上同样会右裁、且没有关闭按钮。
+  radio::app::touch::fitDialog(this);
 }
 
 SidecarDialog::~SidecarDialog() {
