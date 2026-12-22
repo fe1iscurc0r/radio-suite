@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "app/ft8_panel.h"
 
+#include "app/theme.h"
+
 #include <QApplication>
 #include <QComboBox>
 #include <QDateTime>
@@ -212,7 +214,7 @@ bool Ft8Panel::openCapture() {
   // 3 秒后还会自动清空。失败原因必须写进面板自己这一行，且要留到下次动作。
   const auto fail = [this](const QString& text) {
     status_label_->setText(text);
-    status_label_->setStyleSheet("color: #ff5252; font-weight: bold;");
+    status_label_->setStyleSheet(radio::app::theme::qssTxBold());
     emit statusMessage(text, true);
     return false;
   };

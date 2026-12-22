@@ -2,6 +2,8 @@
 // radio-suite · apps/desktop/app/sidecar_dialog.cpp
 #include "app/sidecar_dialog.h"
 
+#include "app/theme.h"
+
 #include <QCheckBox>
 #include <QCloseEvent>
 #include <QFormLayout>
@@ -104,7 +106,7 @@ SidecarDialog::SidecarDialog(QWidget* parent) : QDialog(parent) {
   warn_label_ = new QLabel(QString(), this);
   warn_label_->setObjectName(QStringLiteral("warn"));
   warn_label_->setWordWrap(true);
-  warn_label_->setStyleSheet(QStringLiteral("color:#ff9a3c;"));
+  warn_label_->setStyleSheet(radio::app::theme::qssWarn());
   root->addWidget(state_label_);
   root->addWidget(version_label_);
   root->addWidget(warn_label_);

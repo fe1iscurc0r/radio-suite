@@ -1,4 +1,5 @@
 #include "app/MainWindow.h"
+#include "app/theme.h"
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // radio-suite · app/MainWindow_panels.cpp — MainWindow 桌面 UI 构建域（同一类的第二实现文件）：
 // 连接对话框 / 桌面一屏两列布局 / APRS·WSJT-X·FT8 面板对象与接线 / LCD 频率带 / 大按键列 / HamLog 融合区。
@@ -132,9 +133,11 @@ void MainWindow::buildDesktopUi() {
   waterfall_->setDbRange(-110.0f, -10.0f);
   {
     // 色标：设置键 ui/waterfall_map（classic/turbo/viridis/inferno/grey/sdrpp/navy/amber/paper）
+    // 未设置时默认 navy（SDR++ Classic 15 段）：底噪落深色端，弱信号不会糊成一片蓝
     const QByteArray map_name =
         radio::ui::appSettings().value("ui/waterfall_map").toString().toUtf8();
-    waterfall_->setColorMap(radio::app::waterfallMapFromName(map_name.constData()));
+    waterfall_->setColorMap(radio::app::waterfallMapFromName(
+        map_name.isEmpty() ? "navy" : map_name.constData()));
   }
   waterfall_->setMinimumHeight(260);
   waterfall_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
@@ -392,9 +395,8 @@ QWidget* MainWindow::buildLcdBand(QWidget* parent, bool compact) {
   // compact = 手机顶栏：字号/内边距收一档，376dp 高的横屏才有频谱的地儿
   auto* lcd = new QFrame(parent);
   lcd->setObjectName("lcdBand");
-  lcd->setStyleSheet(
-      "QFrame#lcdBand { background: #060804; border: 2px solid #2c313a;"
-      " border-radius: 4px; }");
+  // 底色/描边由 theme::styleSheet() 的 QFrame#lcdBand 统一给，
+  // 这里不再重复 setStyleSheet（原来这条与全局 QSS 各写一份，改主题会漏）
   auto* lcd_lay = new QHBoxLayout(lcd);
   lcd_lay->setContentsMargins(compact ? 6 : 16, compact ? 2 : 6,
                               compact ? 6 : 16, compact ? 2 : 6);
@@ -405,15 +407,17 @@ QWidget* MainWindow::buildLcdBand(QWidget* parent, bool compact) {
   mono.setPointSize(compact ? 24 : 44);
   mono.setBold(true);
   freq_label_->setFont(mono);
-  freq_label_->setStyleSheet("color: #ffb300; background: transparent;"
-                             " qproperty-alignment: AlignCenter;");
+  freq_label_->setStyleSheet(QString("color: %1; background: transparent;"
+                                     " qproperty-alignment: AlignCenter;")
+                                 .arg(radio::app::theme::qss(radio::app::theme::lcdFreq())));
   lcd_lay->addWidget(freq_label_, 1);
   mode_label_ = new QLabel("--", lcd);
   QFont moded = mode_label_->font();
   moded.setPointSize(compact ? 12 : 17);
   moded.setBold(true);
   mode_label_->setFont(moded);
-  mode_label_->setStyleSheet("color: #7ee0a0; background: transparent;");
+  mode_label_->setStyleSheet(QString("color: %1; background: transparent;")
+                                 .arg(radio::app::theme::qss(radio::app::theme::lcdMode())));
   mode_label_->setAlignment(Qt::AlignCenter);
   mode_label_->setMinimumWidth(compact ? 64 : 104);
   lcd_lay->addWidget(mode_label_);
@@ -423,7 +427,8 @@ QWidget* MainWindow::buildLcdBand(QWidget* parent, bool compact) {
   txf.setPointSize(compact ? 10 : 18);
   txf.setBold(true);
   tx_label_->setFont(txf);
-  tx_label_->setStyleSheet("color:#ff8a65; background: transparent;");
+  tx_label_->setStyleSheet(QString("color: %1; background: transparent;")
+                               .arg(radio::app::theme::qss(radio::app::theme::lcdTx())));
   tx_label_->setAlignment(Qt::AlignCenter);
   tx_label_->setMinimumWidth(compact ? 0 : 250);
   lcd_lay->addWidget(tx_label_);
@@ -439,11 +444,14 @@ QPushButton* MainWindow::makeBigButton(QWidget* parent, const QString& text,
   f.setPointSize(12);
   f.setBold(true);
   b->setFont(f);
-  b->setStyleSheet(QString("QPushButton { background: %1; color: white; }"
-                           "QPushButton:checked { background: #ffb300;"
-                           " color: #1a1a1a; font-weight: bold;"
-                           " border: 2px solid #ffd54f; }")
-                       .arg(c.name()));
+  // 识别色只做底色；选中态统一走强调色（原来各文件各写一遍琥珀）
+  b->setStyleSheet(QString("QPushButton { background: %1; color: %2; }"
+                           "QPushButton:checked { background: %3; color: %4;"
+                           " font-weight: bold; border: 2px solid %3; }")
+                       .arg(radio::app::theme::qss(c),
+                            radio::app::theme::qss(radio::app::theme::text()),
+                            radio::app::theme::qss(radio::app::theme::accent()),
+                            radio::app::theme::qss(radio::app::theme::accentInk())));
   return b;
 }
 
@@ -503,7 +511,9 @@ std::vector<QPushButton*> MainWindow::buildBigButtons(QWidget* parent) {
   // 扫描/信号工作台原来只有桌面状态栏入口，而手机端**没有状态栏**——
   // `buildAndroidUi()` 又整体在 `#ifdef Q_OS_ANDROID` 内，于是这两个工作台
   // 在手机上根本进不去。入口落在共享的 buildBigButtons 里，两端一起补齐。
-  auto* scan_big_btn_ = makeBigButton(parent, "扫描\n台", QColor(0x0d, 0x47, 0xa1));
+  // 标签断行要落在词界上：原来写的是 "扫描\n台"，真机上渲染成"扫描 / 台"，
+  // 一个字孤零零一行很难看（这不是主题或图标造成的，是源码里的字面量）
+  auto* scan_big_btn_ = makeBigButton(parent, "信道\n扫描", QColor(0x0d, 0x47, 0xa1));
   scan_big_btn_->setObjectName(QStringLiteral("bigScan"));
   scan_big_btn_->setToolTip("IQ 文件预置信道扫描：占用/SNR/频偏");
   connect(scan_big_btn_, &QPushButton::clicked, this, [this] {
@@ -675,6 +685,11 @@ std::vector<QPushButton*> MainWindow::buildBigButtons(QWidget* parent) {
 #ifdef RADIO_SUITE_HAVE_SIDECAR_WS
   out.push_back(engine_big_btn_);  // 无 qtwebsockets 的套件里没有这个入口
 #endif
+  // 这里**故意不给大按键挂图标**（图标集在 app/icons.h，已接好且两端可用）：
+  // 桌面右侧列宽只有 130~150px，加 20px 图标后"信号工作台"被折成三行
+  // （"信号/工作/台"，桌面截图实测），手机三列够宽不受影响——同一份代码不能
+  // 按平台分叉做妆点。等 P3 把这批入口换成"图标 + 名称 + 说明"的模块列表行
+  // （横向有整行空间）时再接上，那时不会有折行问题。
   return out;
 }
 

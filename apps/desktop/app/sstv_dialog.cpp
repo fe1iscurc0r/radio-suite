@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "app/sstv_dialog.h"
 
+#include "app/theme.h"
+
 #include "app/touch_dialog.h"
 
 #include <QComboBox>
@@ -40,7 +42,8 @@ SstvDialog::SstvDialog(radio::app::RadioSession* session, QWidget* parent)
   preview_ = new QLabel("（未选图）", this);
   preview_->setAlignment(Qt::AlignCenter);
   preview_->setMinimumHeight(180);
-  preview_->setStyleSheet("background:#10141c;");
+  preview_->setStyleSheet(QString("background: %1;")
+                              .arg(radio::app::theme::qss(radio::app::theme::field())));
   root->addWidget(preview_, 1);
 
   gen_btn_ = new QPushButton("生成 .wav", this);
@@ -51,13 +54,15 @@ SstvDialog::SstvDialog(radio::app::RadioSession* session, QWidget* parent)
   info_ = new QLabel(
       "IC-705 无机内 SSTV 编解码——电脑当\"录音盒\"：任意制式先在电脑上编好，\n"
       "播放 .wav 进电台 MOD 即发射（M2 接音频直出+PTT 联动）", this);
-  info_->setStyleSheet("color:#9fe;");
+  info_->setStyleSheet(radio::app::theme::qssAccent());
   root->addWidget(info_);
 
   // ---- 一键发射：PTT 门禁（两击确认）→ TX → 播放 → 自动回 RX ----
   tx_btn_ = new QPushButton("一键发射（PTT 门禁 + 播放）", this);
   tx_btn_->setEnabled(false);
-  tx_btn_->setStyleSheet("QPushButton { background: #8e24aa; color: white; }");
+  tx_btn_->setStyleSheet(QString("QPushButton { background: %1; color: %2; }")
+                             .arg(radio::app::theme::qss(radio::app::theme::tx()),
+                                  radio::app::theme::qss(radio::app::theme::txInk())));
   connect(tx_btn_, &QPushButton::clicked, this, &SstvDialog::onTransmit);
   root->addWidget(tx_btn_);
   audio_ = std::make_unique<radio::audio::AudioOut>();
@@ -86,7 +91,8 @@ SstvDialog::SstvDialog(radio::app::RadioSession* session, QWidget* parent)
   rx_view_ = new QLabel("（解码结果显示处）", this);
   rx_view_->setAlignment(Qt::AlignCenter);
   rx_view_->setMinimumHeight(160);
-  rx_view_->setStyleSheet("background:#10141c;");
+  rx_view_->setStyleSheet(QString("background: %1;")
+                              .arg(radio::app::theme::qss(radio::app::theme::field())));
   root->addWidget(rx_view_, 1);
   radio::app::touch::fitDialog(this);
 }

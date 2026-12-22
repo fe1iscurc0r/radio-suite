@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "app/connect_dialog.h"
 
+#include "app/theme.h"
+
 #include "app/touch_dialog.h"
 
 #include <QClipboard>
@@ -84,7 +86,8 @@ ConnectDialog::ConnectDialog(app::LinkPrefs prefs, QWidget* parent)
   }
 
   cmdline_ = new QLabel(this);
-  cmdline_->setStyleSheet("color:#8fe; font-family:Consolas;");
+  cmdline_->setStyleSheet(QString("color: %1; font-family:Consolas;")
+                              .arg(radio::app::theme::qss(radio::app::theme::accent())));
   cmdline_->setWordWrap(true);
   root->addWidget(cmdline_);
 
@@ -92,7 +95,7 @@ ConnectDialog::ConnectDialog(app::LinkPrefs prefs, QWidget* parent)
       "保存即写入设置文件（电台口令明文存在用户设置目录），重启 radio-suite 生效。",
       this);
   hint->setWordWrap(true);
-  hint->setStyleSheet("color:#8a93a5;");
+  hint->setStyleSheet(radio::app::theme::qssDim());
   root->addWidget(hint);
 
   connect(mode_, qOverload<int>(&QComboBox::currentIndexChanged), this,

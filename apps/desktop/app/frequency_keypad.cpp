@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "app/frequency_keypad.h"
 
+#include "app/theme.h"
+
 #include "app/touch_dialog.h"
 
 #include <QGridLayout>
@@ -34,13 +36,16 @@ FrequencyKeypad::FrequencyKeypad(QWidget* parent) : QDialog(parent) {
   readout_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
   readout_->setMinimumHeight(40);
   readout_->setStyleSheet(
-      "font-family: Consolas, monospace; font-size: 26px; color: #e8f0ff;"
-      " background: #0d0f13; border: 1px solid #3a414c; padding: 2px 8px;");
+      QString("font-family: Consolas, monospace; font-size: 26px; color: %1;"
+              " background: %2; border: 1px solid %3; padding: 2px 8px;")
+          .arg(radio::app::theme::qss(radio::app::theme::text()),
+               radio::app::theme::qss(radio::app::theme::field()),
+               radio::app::theme::qss(radio::app::theme::line2())));
   root->addWidget(readout_);
 
   mhz_ = new QLabel(this);
   mhz_->setAlignment(Qt::AlignRight);
-  mhz_->setStyleSheet("color:#9fe;");
+  mhz_->setStyleSheet(radio::app::theme::qssAccent());
   root->addWidget(mhz_);
 
   auto* grid = new QGridLayout();

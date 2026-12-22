@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "app/dtmf_dialog.h"
 
+#include "app/theme.h"
+
 #include "app/touch_dialog.h"
 
 #include <QDir>
@@ -47,7 +49,7 @@ DtmfDialog::DtmfDialog(QWidget* parent) : QDialog(parent) {
   root->addWidget(gen, 0, Qt::AlignRight);
 
   info_ = new QLabel("回环自校验：16 键编解码单测全绿（core/dtmf）", this);
-  info_->setStyleSheet("color:#9fe;");
+  info_->setStyleSheet(radio::app::theme::qssAccent());
   root->addWidget(info_);
   radio::app::touch::fitDialog(this);
 }

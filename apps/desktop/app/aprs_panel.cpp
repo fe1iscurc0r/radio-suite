@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "app/aprs_panel.h"
 
+#include "app/theme.h"
+
 #include <QCheckBox>
 #include <QColor>
 #include <QComboBox>
@@ -217,7 +219,7 @@ void AprsPanel::buildUi() {
   detail_ = new QLabel("点击地图或列表中的台站查看详情", this);
   detail_->setWordWrap(true);
   detail_->setMinimumHeight(34);
-  detail_->setStyleSheet("color:#9fc4d4;");
+  detail_->setStyleSheet(radio::app::theme::qssDim());
   root->addWidget(detail_);
 }
 

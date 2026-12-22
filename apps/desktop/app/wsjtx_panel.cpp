@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "app/wsjtx_panel.h"
 
+#include "app/theme.h"
+
 #include <QColor>
 #include <QDateTime>
 #include <QDialog>
@@ -150,7 +152,7 @@ void WsjtxPanel::buildUi() {
   location_btn->setToolTip("Location 覆盖 WSJT-X 会话内的网格（4/6 位）");
   location->addWidget(location_btn);
   auto* hint = new QLabel("UDP 2237 · WSJT-X 设置里需启用「Accept UDP requests」及相同端口", this);
-  hint->setStyleSheet("color: #888;");
+  hint->setStyleSheet(radio::app::theme::qssFaint());
   location->addWidget(hint, 1);
   root->addLayout(location);
 
@@ -265,10 +267,10 @@ void WsjtxPanel::refreshListenButton() {
   listen_btn_->setText(listening ? "停止监听" : "开始监听");
   if (listening) {
     state_label_->setText(QString("监听中 %1:%2").arg(client_->group()).arg(client_->port()));
-    state_label_->setStyleSheet("color: #69f0ae;");
+    state_label_->setStyleSheet(radio::app::theme::qssRx());
   } else {
     state_label_->setText("未监听");
-    state_label_->setStyleSheet("color: #ff5252;");
+    state_label_->setStyleSheet(radio::app::theme::qssTx());
   }
 }
 
@@ -287,13 +289,13 @@ void WsjtxPanel::applyStatus(const radio::wsjtx::Status& status,
                    : QString(" · DX %1").arg(QString::fromStdString(status.dx_call))));
   if (status.transmitting) {
     tx_label_->setText("TX");
-    tx_label_->setStyleSheet("color: #ff5252; font-weight: bold;");
+    tx_label_->setStyleSheet(radio::app::theme::qssTxBold());
   } else if (status.tx_enabled) {
     tx_label_->setText("TX 就绪");
-    tx_label_->setStyleSheet("color: #f9a825; font-weight: bold;");
+    tx_label_->setStyleSheet(radio::app::theme::qssWarnBold());
   } else {
     tx_label_->setText("RX");
-    tx_label_->setStyleSheet("color: #69f0ae;");
+    tx_label_->setStyleSheet(radio::app::theme::qssRx());
   }
   if (!status.tx_message.empty())
     footer_label_->setText(
@@ -491,7 +493,8 @@ void WsjtxPanel::onSettings() {
 
 void WsjtxPanel::flash(const QString& message, bool error) {
   footer_label_->setText(message);
-  footer_label_->setStyleSheet(error ? "color: #ff5252;" : "color: #69f0ae;");
+  footer_label_->setStyleSheet(error ? radio::app::theme::qssTx()
+                                     : radio::app::theme::qssRx());
   emit statusMessage(message, error);
 }
 
