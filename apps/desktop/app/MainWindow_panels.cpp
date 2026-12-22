@@ -655,9 +655,13 @@ std::vector<QPushButton*> MainWindow::buildBigButtons(QWidget* parent) {
       kanban_panel_->refresh();
     }
   });
+  // sat_big_btn_ 此前只创建+接线、没进本列表：于是它作为 parent 的子 widget
+  // 落在 (0,0)（makeBigButton 设了 minimumSize 130x64，所以有实际尺寸），
+  // 在真机上直接盖住面板网格第 1 列的两个入口——Android 横屏截图实测到。
   std::vector<QPushButton*> out{aprs_big_btn_,
                                 scan_big_btn_,
                                 sig_big_btn_,
+                                sat_big_btn_,
                                 wsjtx_big_btn_,
                                 ft8_big_btn_,
                                 kanban_big_btn_,
