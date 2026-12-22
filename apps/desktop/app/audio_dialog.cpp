@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "app/audio_dialog.h"
 
+#include "app/theme.h"
+
 #include "app/touch_dialog.h"
 
 #include <QComboBox>
@@ -60,7 +62,8 @@ AudioSettingsDialog::AudioSettingsDialog(QWidget* parent) : QDialog(parent) {
       "真机复验时以丢=0、欠载=0 为通过线。",
       this);
   hint->setWordWrap(true);
-  hint->setStyleSheet("color:#8a939f; font-size:9pt;");
+  hint->setStyleSheet(QString("color: %1; font-size:9pt;")
+                          .arg(radio::app::theme::qss(radio::app::theme::dim())));
   box_layout->addWidget(hint);
   root->addWidget(box);
 

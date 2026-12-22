@@ -3,6 +3,7 @@
 // 手机分页布局 + 桌面/手机共用的调谐台/频段/双 VFO/制式/开关/记忆/音频行控件构造。
 
 #include "app/MainWindow.h"
+#include "app/theme.h"
 
 #include "app/dial_widget.h"
 #include "app/meter_widgets.h"
@@ -79,7 +80,8 @@ void MainWindow::buildAndroidUi() {
   top->addWidget(buildLcdBand(central, true), 1);
 
   status_label_ = new QLabel(radio::app::linkStatusText(link_), central);
-  status_label_->setStyleSheet("color: #aeb6c0; font-size: 8pt;");
+  status_label_->setStyleSheet(QString("color: %1; font-size: 8pt;")
+                                   .arg(radio::app::theme::qss(radio::app::theme::dim())));
   status_label_->setMinimumWidth(96);
   status_label_->setMaximumWidth(220);
   top->addWidget(status_label_);
@@ -135,9 +137,11 @@ void MainWindow::buildAndroidUi() {
     waterfall_->setFftSize(static_cast<int>(kFftSize));
     waterfall_->setDbRange(-110.0f, -10.0f);
     {
+      // 与桌面同口径：未设置时默认 navy（SDR++ Classic 15 段）
       const QByteArray map_name =
           radio::ui::appSettings().value("ui/waterfall_map").toString().toUtf8();
-      waterfall_->setColorMap(radio::app::waterfallMapFromName(map_name.constData()));
+      waterfall_->setColorMap(radio::app::waterfallMapFromName(
+          map_name.isEmpty() ? "navy" : map_name.constData()));
     }
     waterfall_->setMinimumHeight(120);
     waterfall_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
@@ -323,7 +327,8 @@ QWidget* MainWindow::buildDeckWidget(QWidget* parent) {
   knob_col->setSpacing(4);
   knob_col->addStretch(1);
   step_label_ = new QLabel(deck);
-  step_label_->setStyleSheet("color: #ffb300; font-weight: bold;");
+  step_label_->setStyleSheet(QString("color: %1; font-weight: bold;")
+                                 .arg(radio::app::theme::qss(radio::app::theme::accent())));
   knob_col->addWidget(step_label_);
 
   auto* step_row = new QHBoxLayout();
@@ -442,7 +447,8 @@ QHBoxLayout* MainWindow::buildVfoRow(QWidget* parent) {
   subf.setStyleHint(QFont::Monospace);
   subf.setPointSize(11);
   sub_label_->setFont(subf);
-  sub_label_->setStyleSheet("color: #4dd0e1;");
+  sub_label_->setStyleSheet(QString("color: %1;")
+                                .arg(radio::app::theme::qss(radio::app::theme::lcdSub())));
   vfo->addWidget(sub_label_);
 
   auto mk_vfo = [&](const QString& text, const QString& tip) {
@@ -477,8 +483,9 @@ QHBoxLayout* MainWindow::buildVfoRow(QWidget* parent) {
   auto* dual_info = new QPushButton("双守听？", parent);
   dual_info->setToolTip("IC-705 无 DUAL 双守听：单接收机。用 A/B 双 VFO 手动守听 SUB 带。");
   dual_info->setMinimumSize(84, 28);
-  dual_info->setStyleSheet(
-      "QPushButton { border-color: #546e7a; color: #90caf9; }");
+  dual_info->setStyleSheet(QString("QPushButton { border-color: %1; color: %2; }")
+                               .arg(radio::app::theme::qss(radio::app::theme::line2()),
+                                    radio::app::theme::qss(radio::app::theme::info())));
   connect(dual_info, &QPushButton::clicked, this, [this] {
     radio::app::touch::showInfo(
         this, "双守听 / Dual Watch",
@@ -532,8 +539,10 @@ QHBoxLayout* MainWindow::buildModeRow(QWidget* parent) {
       "频差 0x0D + 模拟亚音 CTCSS/TSQL + 数字亚音 DTCS（含 RX/TX 双频显示）");
   repeater_btn_->setMinimumSize(150, 34);
   repeater_btn_->setStyleSheet(
-      "QPushButton { background: #3a2a20; border-color: #8d6e63;"
-      " color: #ffcc80; font-weight: bold; }");
+      QString("QPushButton { background: %1; border-color: %2;"
+              " color: %2; font-weight: bold; }")
+          .arg(radio::app::theme::qssAlpha(radio::app::theme::accent(), 26),
+               radio::app::theme::qss(radio::app::theme::accentLine())));
   connect(repeater_btn_, &QPushButton::clicked, this, [this] {
     radio::app::RepeaterDialog dlg(&session_, this);
     dlg.exec();
@@ -652,9 +661,13 @@ QHBoxLayout* MainWindow::buildAudioRow(QWidget* parent) {
           ? "RS-BA1 50003：RX 下行→扬声器；麦克风→PTT 上行（设备在「音频设置」里选，48kHz s16le）"
           : "当前链路无 50003 音频（mock / Python 桥）；用 --radio <IP> 连真机后可用");
   audio_btn_->setStyleSheet(
-      "QPushButton { background:#12333a; border-color:#2e7d8a; color:#8fe; }"
-      "QPushButton:checked { background:#00acc1; color:#06131a;"
-      " font-weight:bold; border-color:#4dd0e1; }");
+      QString("QPushButton { background: %1; border-color: %2; color: %3; }"
+              "QPushButton:checked { background: %3; color: %4;"
+              " font-weight: bold; border-color: %3; }")
+          .arg(radio::app::theme::qssAlpha(radio::app::theme::accent(), 26),
+               radio::app::theme::qss(radio::app::theme::accentLine()),
+               radio::app::theme::qss(radio::app::theme::accent()),
+               radio::app::theme::qss(radio::app::theme::accentInk())));
   connect(audio_btn_, &QPushButton::toggled, this, [this](bool on) {
     if (on) {
       std::string err;

@@ -5,6 +5,7 @@
 #include <QColor>
 #include <QFont>
 
+#include "app/theme.h"
 #include "modes/mode_registry.h"
 
 namespace radio::app {
@@ -25,11 +26,13 @@ std::vector<ModeButton> makeWorkflowModeButtons(QWidget* parent) {
     button->setFont(font);
     const QColor color((spec.color_rgb >> 16) & 0xff, (spec.color_rgb >> 8) & 0xff,
                        spec.color_rgb & 0xff);
-    button->setStyleSheet(QString("QPushButton { background: %1; color: white; }"
-                                  "QPushButton:checked { background: #ffb300;"
-                                  " color: #1a1a1a; font-weight: bold;"
-                                  " border: 2px solid #ffd54f; }")
-                              .arg(color.name()));
+    button->setStyleSheet(QString("QPushButton { background: %1; color: %2; }"
+                                 "QPushButton:checked { background: %3; color: %4;"
+                                 " font-weight: bold; border: 2px solid %3; }")
+                             .arg(radio::app::theme::qss(color),
+                                  radio::app::theme::qss(radio::app::theme::text()),
+                                  radio::app::theme::qss(radio::app::theme::accent()),
+                                  radio::app::theme::qss(radio::app::theme::accentInk())));
     if (!spec.description.empty())
       button->setToolTip(QString::fromStdString(spec.description));
     out.push_back({button, spec.id});

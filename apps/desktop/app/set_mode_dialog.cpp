@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "app/set_mode_dialog.h"
 
+#include "app/theme.h"
+
 #include <QByteArray>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -84,12 +86,12 @@ SetModeDialog::SetModeDialog(RadioSession* session, QWidget* parent)
   root->addLayout(form);
 
   auto* hint = new QLabel("读：0x1A 0x05 <group> <item>；写：追加 value 字节。", this);
-  hint->setStyleSheet("color: #9e9e9e;");
+  hint->setStyleSheet(radio::app::theme::qssFaint());
   root->addWidget(hint);
 
   readback_ = new QLabel("—", this);
   readback_->setObjectName("set_readback");
-  readback_->setStyleSheet("color: #4dd0e1;");
+  readback_->setStyleSheet(radio::app::theme::qssAccent());
   root->addWidget(readback_);
 
   auto* buttons = new QDialogButtonBox(this);

@@ -2,6 +2,8 @@
 // radio-suite · app/kanban_panel.cpp — 看板（PSDR 进度 + 备忘录，真源课表 :8787）
 #include "kanban_panel.h"
 
+#include "app/theme.h"
+
 #include <QFrame>
 #include <QColor>
 #include <QHBoxLayout>
@@ -23,12 +25,14 @@
 namespace radio::app {
 namespace {
 
-constexpr const char* kGatePassed = "#4ade80";
-constexpr const char* kGateBlocked = "#f87171";
-constexpr const char* kAmber = "#fbbf24";
-constexpr const char* kGreen = "#4ade80";
-constexpr const char* kRed = "#f87171";
-constexpr const char* kMuted = "#8a93a0";
+// 状态色一律取自 theme（app/theme.h），这里只留语义名。
+// 原来这 6 个是写死的 hex 常量，和全局主题各跑一套（同一"成功绿"两种值）。
+QString gatePassed() { return radio::app::theme::qss(radio::app::theme::rx()); }
+QString gateBlocked() { return radio::app::theme::qss(radio::app::theme::tx()); }
+QString cAmber() { return radio::app::theme::qss(radio::app::theme::warn()); }
+QString cGreen() { return radio::app::theme::qss(radio::app::theme::rx()); }
+QString cRed() { return radio::app::theme::qss(radio::app::theme::tx()); }
+QString cMuted() { return radio::app::theme::qss(radio::app::theme::faint()); }
 
 QString esc(const QString& s) {
   QString out = s;
@@ -44,15 +48,15 @@ QString gateChip(const QJsonObject& gate) {
   const QString drift =
       gate.value("drift").isObject() ? QStringLiteral(" ⚠漂移") : QString();
   return QStringLiteral("<span style=\"color:%1;font-weight:600\">%2 %3%4</span>")
-      .arg(passed ? kGatePassed : kGateBlocked, esc(gate.value("key").toString()),
+      .arg(passed ? gatePassed() : gateBlocked(), esc(gate.value("key").toString()),
            passed ? QStringLiteral("已过") : QStringLiteral("未过"), drift);
 }
 
 QString statusColor(const QString& status) {
-  if (status == QStringLiteral("done")) return kGreen;
-  if (status == QStringLiteral("doing")) return kAmber;
-  if (status == QStringLiteral("blocked")) return kRed;
-  return kMuted;
+  if (status == QStringLiteral("done")) return cGreen();
+  if (status == QStringLiteral("doing")) return cAmber();
+  if (status == QStringLiteral("blocked")) return cRed();
+  return cMuted();
 }
 
 }  // namespace
@@ -99,7 +103,7 @@ void KanbanPanel::buildUi() {
   meta_label_ = new QLabel(this);
   meta_label_->setWordWrap(true);
   meta_label_->setStyleSheet(
-      QStringLiteral("color: %1; font-size: 8.5pt;").arg(kMuted));
+      QStringLiteral("color: %1; font-size: 8.5pt;").arg(cMuted()));
   root->addWidget(meta_label_);
 
   gates_label_ = new QLabel(this);
@@ -145,7 +149,7 @@ void KanbanPanel::buildUi() {
   state_label_ = new QLabel(this);
   state_label_->setWordWrap(true);
   state_label_->setStyleSheet(
-      QStringLiteral("color: %1; font-size: 8.5pt;").arg(kMuted));
+      QStringLiteral("color: %1; font-size: 8.5pt;").arg(cMuted()));
   root->addWidget(state_label_);
 
   connect(refresh_btn_, &QPushButton::clicked, this, [this] { refresh(); });
@@ -204,13 +208,13 @@ void KanbanPanel::applySnapshot(const QJsonObject& snap) {
     const QString gate = it.value("gate").toString();
     if (!gate.isEmpty()) {
       row += QStringLiteral(" <span style=\"color:%1\">[等%2]</span>")
-                 .arg(status == QStringLiteral("blocked") ? kRed : kAmber,
+                 .arg(status == QStringLiteral("blocked") ? cRed() : cAmber(),
                       esc(gate));
     }
     const QString note = it.value("note").toString();
     if (!note.isEmpty()) {
       row += QStringLiteral("<br><span style=\"color:%1;font-size:8pt\">　　%2</span>")
-                 .arg(kMuted, esc(note));
+                 .arg(cMuted(), esc(note));
     }
     if (status == QStringLiteral("blocked")) {
       blocked_rows << row;
@@ -258,7 +262,7 @@ void KanbanPanel::applyMemos(const QJsonArray& memos) {
     QFont f = item->font();
     f.setStrikeOut(done);
     item->setFont(f);
-    item->setForeground(done ? QColor(kMuted) : QColor("#e8ecf1"));
+    item->setForeground(done ? radio::app::theme::faint() : radio::app::theme::text());
   }
   memo_list_->blockSignals(false);
 }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "app/cw_keyer.h"
 
+#include "app/theme.h"
+
 #include "app/touch_dialog.h"
 
 #include <QCheckBox>
@@ -59,7 +61,7 @@ CwKeyerDialog::CwKeyerDialog(RadioSession* session, QWidget* parent)
 
   readback_ = new QLabel("—", this);
   readback_->setObjectName("cw_readback");
-  readback_->setStyleSheet("color: #4dd0e1;");
+  readback_->setStyleSheet(radio::app::theme::qssAccent());
   root->addWidget(readback_);
 
   auto* buttons = new QDialogButtonBox(this);

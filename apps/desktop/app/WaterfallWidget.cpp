@@ -2,6 +2,7 @@
 #include "app/WaterfallWidget.h"
 
 #include "app/spectrum_axis.h"
+#include "app/theme.h"
 
 #include <QColor>
 #include <QDateTime>
@@ -343,7 +344,7 @@ void WaterfallWidget::paintGL() {
 
   // ---- 频率网格（静态 VBO：bind+draw，零每帧上传；屏幕等分，与缩放无关）----
   line_prog_.bind();
-  line_prog_.setUniformValue("uColor", QColor(255, 255, 255, 26));
+  line_prog_.setUniformValue("uColor", radio::app::theme::specGrid());
   glBindBuffer(GL_ARRAY_BUFFER, grid_vbo_);
   const int a_pos_grid = line_prog_.attributeLocation("aPos");
   line_prog_.enableAttributeArray(a_pos_grid);
@@ -391,8 +392,8 @@ void WaterfallWidget::paintGL() {
   line_prog_.bind();
   glBindBuffer(GL_ARRAY_BUFFER, line_vbo_);
 
-  // 填充（半透明绿）
-  line_prog_.setUniformValue("uColor", QColor(0, 255, 120, 60));
+  // 填充（谱线同色低透明度，SDR++ 口径）
+  line_prog_.setUniformValue("uColor", radio::app::theme::specFill());
   glBufferData(GL_ARRAY_BUFFER, sizeof(float) * fill_verts_.size(),
                fill_verts_.data(), GL_DYNAMIC_DRAW);
   const int a_pos_fill = line_prog_.attributeLocation("aPos");
@@ -401,8 +402,8 @@ void WaterfallWidget::paintGL() {
   glDrawArrays(GL_TRIANGLE_STRIP, 0, line_count_ * 2);
   line_prog_.disableAttributeArray(a_pos_fill);
 
-  // 描边（亮绿，2px 在多数驱动上生效）
-  line_prog_.setUniformValue("uColor", QColor(140, 255, 170, 235));
+  // 描边（青色谱线，2px 在多数驱动上生效）
+  line_prog_.setUniformValue("uColor", radio::app::theme::specTrace());
   glBufferData(GL_ARRAY_BUFFER, sizeof(float) * line_verts_.size(),
                line_verts_.data(), GL_DYNAMIC_DRAW);
   const int a_pos_line = line_prog_.attributeLocation("aPos");
@@ -411,8 +412,8 @@ void WaterfallWidget::paintGL() {
   glLineWidth(2.0f);
   glDrawArrays(GL_LINE_STRIP, 0, line_count_);
 
-  // 峰值保持线（琥珀 max-hold）：复用谱线的 attribute 配置，只换 buffer 内容
-  line_prog_.setUniformValue("uColor", QColor(255, 179, 0, 200));
+  // 峰值保持线（黄 max-hold）：复用谱线的 attribute 配置，只换 buffer 内容
+  line_prog_.setUniformValue("uColor", radio::app::theme::specPeak());
   glBufferData(GL_ARRAY_BUFFER, sizeof(float) * peak_verts_.size(),
                peak_verts_.data(), GL_DYNAMIC_DRAW);
   glDrawArrays(GL_LINE_STRIP, 0, line_count_);
@@ -426,7 +427,7 @@ void WaterfallWidget::paintGL() {
   QFont f = p.font();
   f.setPointSize(8);
   p.setFont(f);
-  p.setPen(QColor(174, 182, 192, 190));
+  p.setPen(radio::app::theme::specAxis());
   const int w = width();
   // 与 MainWindow 里 analyzer/synth 的 48000.0 同值；奈奎斯特 = 24 kHz。
   // 刻度算式必须走 spectrum_axis，别再在这里手写第二套：写死 *24.0f 的那版
@@ -467,7 +468,7 @@ void WaterfallWidget::paintGL() {
          radio::app::dbTickValues(db_floor_, db_ceil_, 10.0)) {
       const int y = spec_bot - static_cast<int>(
           (tick - db_floor_) / span_db * (spec_bot - spec_top));
-      p.setPen(QPen(QColor(255, 255, 255, 26), 1.0));
+      p.setPen(QPen(radio::app::theme::specGrid(), 1.0));
       p.drawLine(0, y, w, y);
       const QRect r(3, y - 7, 58, 14);
       p.fillRect(QRect(r.x() - 2, r.y(), r.width() + 2, r.height()),

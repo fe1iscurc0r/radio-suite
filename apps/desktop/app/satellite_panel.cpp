@@ -2,6 +2,8 @@
 // radio-suite · app/satellite_panel.cpp — 卫星页（桌面/手机共用组件）
 #include "satellite_panel.h"
 
+#include "app/theme.h"
+
 #include <QComboBox>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -42,7 +44,7 @@ SatellitePanel::SatellitePanel(QWidget* parent) : QWidget(parent) {
   lay->setSpacing(4);
 
   ephemeris_label_ = new QLabel(this);
-  ephemeris_label_->setStyleSheet("color: #9e9e9e;");
+  ephemeris_label_->setStyleSheet(radio::app::theme::qssFaint());
   lay->addWidget(ephemeris_label_);
 
   auto* sel_row = new QHBoxLayout();
@@ -80,7 +82,7 @@ SatellitePanel::SatellitePanel(QWidget* parent) : QWidget(parent) {
 
   pass_label_ = new QLabel(this);
   pass_label_->setWordWrap(true);
-  pass_label_->setStyleSheet("color: #cfd8dc;");
+  pass_label_->setStyleSheet(radio::app::theme::qssText());
   lay->addWidget(pass_label_);
 
   freq_label_ = new QLabel(this);
@@ -197,7 +199,7 @@ void SatellitePanel::reloadCatalog() {
         .arg(newest_group.c_str())
         .arg(stale ? " · 已过期（过境表置灰，不许填频）" : ""));
     if (stale) {
-      ephemeris_label_->setStyleSheet("color: #ef5350;");
+      ephemeris_label_->setStyleSheet(radio::app::theme::qssTx());
       ephemeris_stale_ = true;
     }
   }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "app/memory_channel.h"
 
+#include "app/theme.h"
+
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
@@ -106,13 +108,13 @@ MemoryChannelDialog::MemoryChannelDialog(RadioSession* session, QWidget* parent)
       "0x1A 0x00 读/写：地址 = 组(2B BCD)+信道(2B BCD)；记录 = select + 47 字节块×2 + "
       "16 字节名（2026-10-28 真机捕获核对）。组/信道均 0-99，组必须显式给。",
       this);
-  hint->setStyleSheet("color: #9e9e9e;");
+  hint->setStyleSheet(radio::app::theme::qssFaint());
   hint->setWordWrap(true);
   root->addWidget(hint);
 
   readback_ = new QLabel("—", this);
   readback_->setObjectName("mem_readback");
-  readback_->setStyleSheet("color: #4dd0e1;");
+  readback_->setStyleSheet(radio::app::theme::qssAccent());
   readback_->setWordWrap(true);
   root->addWidget(readback_);
 

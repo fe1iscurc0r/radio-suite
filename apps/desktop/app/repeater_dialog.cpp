@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "app/repeater_dialog.h"
 
+#include "app/theme.h"
+
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
@@ -66,11 +68,11 @@ RepeaterDialog::RepeaterDialog(RadioSession* session, QWidget* parent)
   rx_label_ = new QLabel("RX  —", pair);
   rx_label_->setObjectName("rep_rx");
   rx_label_->setFont(mono);
-  rx_label_->setStyleSheet("color: #7ee0a0;");
+  rx_label_->setStyleSheet(radio::app::theme::qssRx());
   tx_label_ = new QLabel("TX  —", pair);
   tx_label_->setObjectName("rep_tx");
   tx_label_->setFont(mono);
-  tx_label_->setStyleSheet("color: #ff8a65;");
+  tx_label_->setStyleSheet(radio::app::theme::qssTextColor(radio::app::theme::lcdTx()));
   pair_lay->addWidget(rx_label_);
   pair_lay->addWidget(tx_label_);
   root->addWidget(pair);
@@ -185,7 +187,7 @@ RepeaterDialog::RepeaterDialog(RadioSession* session, QWidget* parent)
 
   readback_ = new QLabel("—", this);
   readback_->setObjectName("rep_readback");
-  readback_->setStyleSheet("color: #4dd0e1;");
+  readback_->setStyleSheet(radio::app::theme::qssAccent());
   readback_->setWordWrap(true);
   root->addWidget(readback_);
 
@@ -193,7 +195,7 @@ RepeaterDialog::RepeaterDialog(RadioSession* session, QWidget* parent)
       "0x1B 频率为 0.1Hz 单位 3 字节 BCD（88.5Hz → 00 08 85）。DTCS 极性字节序按"
       "指南 p.21 推定（高半字节 TX / 低半字节 RX），真机待复验。",
       this);
-  note->setStyleSheet("color: #9e9e9e;");
+  note->setStyleSheet(radio::app::theme::qssFaint());
   note->setWordWrap(true);
   root->addWidget(note);
 

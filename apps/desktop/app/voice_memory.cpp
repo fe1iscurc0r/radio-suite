@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "app/voice_memory.h"
 
+#include "app/theme.h"
+
 #include "app/touch_dialog.h"
 
 #include <QCoreApplication>
@@ -76,20 +78,24 @@ VoiceMemoryDialog::VoiceMemoryDialog(radio::app::RadioSession* session,
 
   auto* row = new QHBoxLayout();
   rec_btn_ = new QPushButton("● 录音", this);
-  rec_btn_->setStyleSheet("QPushButton { background: #c62828; color: white; }");
+  rec_btn_->setStyleSheet(QString("QPushButton { background: %1; color: %2; }")
+                              .arg(radio::app::theme::qss(radio::app::theme::tx()),
+                                   radio::app::theme::qss(radio::app::theme::txInk())));
   connect(rec_btn_, &QPushButton::clicked, this, &VoiceMemoryDialog::onRecordToggle);
   row->addWidget(rec_btn_);
   play_btn_ = new QPushButton("▶ 播放", this);
   connect(play_btn_, &QPushButton::clicked, this, &VoiceMemoryDialog::onPlay);
   row->addWidget(play_btn_);
   tx_btn_ = new QPushButton("发射选中", this);
-  tx_btn_->setStyleSheet("QPushButton { background: #8e24aa; color: white; }");
+  tx_btn_->setStyleSheet(QString("QPushButton { background: %1; color: %2; }")
+                             .arg(radio::app::theme::qss(radio::app::theme::tx()),
+                                  radio::app::theme::qss(radio::app::theme::txInk())));
   connect(tx_btn_, &QPushButton::clicked, this, &VoiceMemoryDialog::onTransmit);
   row->addWidget(tx_btn_);
   root->addLayout(row);
 
   status_ = new QLabel("PTT 门禁编排发射（同 SSTV）：确认 → TX 播放 → 回 RX", this);
-  status_->setStyleSheet("color:#9fe;");
+  status_->setStyleSheet(radio::app::theme::qssAccent());
   root->addWidget(status_);
 
   auto* close = new QPushButton("关闭", this);
