@@ -4,6 +4,10 @@
 # + --headless --bus HTTP 总线（bus/session 已独立成库，这里只链不编）
 find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets OpenGLWidgets Network)
 find_package(Qt6 QUIET COMPONENTS SerialPort)
+# 图标（app/icons.h）用 QSvgRenderer 才能按主题色重新着色。QtSvg 属于 qtbase
+# 而非 addon（桌面 6.8.3 / Android 6.7.3 两套件都带，CI 的 modules 只需 qtwebsockets），
+# 但仍按本仓惯例做可选：缺了就不画图标，不让构建断掉（见 HANDOVER §7 的 qtwebsockets 教训）。
+find_package(Qt6 QUIET COMPONENTS Svg)
 
 set(CMAKE_AUTOMOC ON)
 
@@ -80,6 +84,11 @@ target_link_libraries(radio-suite PRIVATE
 # Qt6::HttpServer 时 bus 不存在，engine 就跟着没链上（LNK2019）。
 if(TARGET radio::engine)
   target_link_libraries(radio-suite PRIVATE radio::engine)
+endif()
+# 图标：有 Qt6::Svg 才开 RADIO_SUITE_HAVE_SVG（icons.h 里没这个宏就返回空 QIcon）
+if(TARGET Qt6::Svg)
+  target_link_libraries(radio-suite PRIVATE Qt6::Svg)
+  target_compile_definitions(radio-suite PRIVATE RADIO_SUITE_HAVE_SVG=1)
 endif()
 # bus 在缺 Qt6::HttpServer 的套件（安卓交叉编译套件）里整个不建；RADIO_SUITE_HAVE_BUS
 # 由 radio_bus 的 PUBLIC 定义带进来，没链上的时候 app 侧总线相关代码走 #ifdef 分支

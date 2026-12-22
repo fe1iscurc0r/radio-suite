@@ -1,4 +1,5 @@
 #include "app/MainWindow.h"
+#include "app/icons.h"
 #include "app/theme.h"
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // radio-suite · app/MainWindow_panels.cpp — MainWindow 桌面 UI 构建域（同一类的第二实现文件）：
@@ -683,6 +684,19 @@ std::vector<QPushButton*> MainWindow::buildBigButtons(QWidget* parent) {
 #ifdef RADIO_SUITE_HAVE_SIDECAR_WS
   out.push_back(engine_big_btn_);  // 无 qtwebsockets 的套件里没有这个入口
 #endif
+  // 模块图标（美术 P2）：图标在上、文字在下，**文字保持不变**——
+  // 无障碍朗读与现有 UI 不变量检查都依赖按钮文字。
+  // 顺序必须与上面 out 的构造顺序一致。
+  static const char* kModuleIcons[] = {"aprs",   "scan",    "signal",    "satellite",
+                                       "wsjtx",  "ft8",     "kanban",    "sstv",
+                                       "dtmf",   "voice",   "cw",        "settings",
+                                       "memory", "selfcheck", "engine"};
+  for (size_t i = 0; i < out.size() && i < sizeof(kModuleIcons) / sizeof(kModuleIcons[0]); ++i) {
+    if (!out[i]) continue;
+    out[i]->setIcon(radio::app::icons::icon(kModuleIcons[i],
+                                            radio::app::theme::text(), 26));
+    out[i]->setIconSize(QSize(26, 26));
+  }
   return out;
 }
 
