@@ -950,6 +950,44 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
   （`build/tests/platforms/` 里 windeployqt 只拷了 qwindows.dll，会遮蔽 Qt 安装目录的插件集 →
   「no Qt platform plugin could be initialized」弹窗）。详细记录见 `android-真机验收清单.md` 的 C-real 节。
   本地回归：桌面全量构建 0 error、ctest **372/372**（含看板 5 例）。
+- **UI 重设计 P1（2026-12-22，SDR++/GQRX 风格，强调色=青）**：方案稿见
+  `docs/design/ui-redesign-proposal.html`（含三套强调色渲染对比、模块列表入口设计）。
+  1. **新增 `app/theme.h` 视觉令牌**（唯一口径）：中性/强调/状态/LCD/频谱 + 尺度 +
+     `styleSheet()` 生成全局 QSS。**做成纯头文件 inline**（同 `waterfall_colormap.h` 的
+     理由）——tests 下约 30 个 target 直接编 `apps/desktop/app/*.cpp`，令牌若是 `.cpp`，
+     每个用到的测试 target 都要多挂一行源文件，漏一个就是链接错误。
+  2. **`applyTheme()` 从手写 15 行 QSS 改为 `theme::styleSheet()`**，并补齐以前没覆盖的
+     `QScrollBar / QHeaderView / QMenu / QTabBar / QSlider / QSpinBox::up-button` 等部件
+     （spinbox 箭头给了明确宽度，正是真机上被裁到屏外的那个）。
+  3. **散落的硬编码色全部收进令牌**：`MainWindow.cpp`（PTT 三态、flashStatus）、
+     `MainWindow_panels.cpp`（LCD 区、`makeBigButton` 选中态）、`MainWindow_android.cpp` 6 处、
+     `mode_buttons.cpp`、`touch_dialog.cpp`、`wsjtx_panel/ft8_panel/sstv_dialog/voice_memory/`
+     `repeater_dialog/satellite_panel/set_mode_dialog/connect_dialog/memory_channel/`
+     `cw_keyer/dtmf_dialog/audio_dialog/aprs_panel/sidecar_dialog/frequency_keypad/kanban_panel`
+     —— 全仓 `setStyleSheet` 里只剩 `apps/desktop/logbook/` 两处未收（见下"遗留"）。
+     为此加了 `qssDim/qssAccent/qssRx/qssTx/qssWarn/qss*B` 等现成串，调用点只问角色不问色值。
+  4. **`touch::touchEnabled()` 从头文件的私有状态提为公开 API**：theme 的尺度（控件高/字号/
+     滚动条粗细）必须和 `fitDialog` 用同一个判据，否则会出现"对话框按手机适配、
+     全局样式按桌面算"的错配。
+  5. **手机端 S 表 / Po-SWR 细条化**（真机痛点）：`SMeterWidget` 原本写死
+     `setMinimumSize(240,108)`，在 843×376dp 横屏上吃掉近 1/3 屏高。现在触摸端画
+     26dp 细条（刻度/读数走同一套 `smeter_scale` 标定，不写第二式），桌面保留半圆表；
+     `PoSwrWidget` 同步。**实测收益**：瀑布起始位置 y=651 → y=516，频谱区拿回
+     约 135px（屏高 12.5%）。
+  6. **频谱绘制接令牌**：描迹 `#8CFFAA`→`#66E5FF`、填充改同色 0.18、峰值保持
+     `#FFB300`→`#F2C94C`、网格 白10%→`#323232`、刻度字→`dim`。
+  7. **瀑布默认色图改 `navy`**（SDR++ Classic 15 段）：设置键 `ui/waterfall_map`
+     显式配置仍然优先。**注意**：色图 LUT 本身早已存在（`waterfall_colormap.h`，含
+     `SdrSmooth`/`NavyHeat`），本轮没有重写渲染，只改了默认值——方案稿里"改 256 项
+     查找表"那条其实早就做完了，别重复劳动。
+  验证：桌面构建 0 error、ctest **372/372**；桌面截图 + K40 真机截图复核（青色强调、
+  未选中按钮文字对比度正常、手机顶部已是细条）。
+  **遗留**：① `apps/desktop/logbook/hamlog_workbench.cpp:118`、
+  `lotw_upload_dialog.cpp:65` 两处硬编码色未收——logbook 是独立模块，反向 include
+  `app/theme.h` 会破坏分层，正解是把 theme.h 移到 `ui_common`（要改 ~14 个 include，
+  单独一刀）；② P2 剩下的 SVG 图标集与应用图标/启动图未做（已查证两端套件都有
+  `QtSvg`，走 `QSvgRenderer` 渲染成 QPixmap 以便按主题着色）；③ P3/P4 布局重构
+  （左轨 + 检查器、模块列表替代 15 大按键）未动，等你看过 P1/P2 效果再决定。
 - **CI 挂死教训（#97）**：新增地图用例触发真实 OSM 瓦片请求，把 Windows 的 Test 步骤
   挂死 55 分钟（同仓其它 run 正常，故不是 runner 抖动）。正解是用本仓既有
   `RADIO_SUITE_APRS_TILES=off` kill switch；**测试一律不许碰外网**。

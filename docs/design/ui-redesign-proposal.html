@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>radio-suite UI 重设计方案 · SDR++ / GQRX 风格</title>
+<style>
+:root{
+  /* 中性 */
+  --bg:#0F1114; --panel:#16191D; --raised:#1D2126; --line:#2A3037; --line2:#353C45;
+  --text:#E6E9EC; --dim:#98A1AB; --faint:#5E6770;
+  /* 强调（可切换） */
+  --accent:#35C8E8; --accent-dim:rgba(53,200,232,.14); --accent-line:rgba(53,200,232,.45);
+  /* 状态 */
+  --tx:#E5484D; --rx:#3DD68C; --warn:#F5A524; --info:#5BB8FF;
+  /* 尺度 */
+  --r:4px; --r2:6px; --ctl:32px; --gap:8px;
+  --mono:"JetBrains Mono","DejaVu Sans Mono",Consolas,"Courier New",monospace;
+  --sans:"Inter","PingFang SC","Microsoft YaHei UI","Noto Sans CJK SC",system-ui,sans-serif;
+}
+[data-accent="amber"]{ --accent:#F2A93B; --accent-dim:rgba(242,169,59,.14); --accent-line:rgba(242,169,59,.45); }
+[data-accent="indigo"]{ --accent:#7C9CFF; --accent-dim:rgba(124,156,255,.15); --accent-line:rgba(124,156,255,.45); }
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0B0D0F;color:var(--text);font-family:var(--sans);font-size:14px;line-height:1.65;padding:32px 28px 80px}
+.wrap{max-width:1180px;margin:0 auto}
+h1{font-size:22px;font-weight:650;letter-spacing:.2px}
+h2{font-size:16px;font-weight:650;margin:40px 0 12px;padding-top:16px;border-top:1px solid #1E2329}
+h3{font-size:13px;font-weight:650;color:var(--dim);margin:18px 0 8px;letter-spacing:.4px}
+p{color:#C4CBD2}
+.sub{color:var(--dim);font-size:13px;margin-top:6px}
+.hdr{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.accents{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--dim)}
+.accents button{background:var(--raised);border:1px solid var(--line);color:var(--text);font:inherit;font-size:12px;padding:5px 10px;border-radius:var(--r);cursor:pointer}
+.accents button.on{border-color:var(--accent);color:var(--accent)}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r2);padding:14px}
+.card h4{font-size:13px;font-weight:650;margin-bottom:6px}
+.card p{font-size:12.5px;color:var(--dim)}
+.sw{display:flex;height:44px;border-radius:var(--r);overflow:hidden;border:1px solid var(--line)}
+.sw div{flex:1;display:flex;align-items:flex-end;justify-content:center;font-size:9px;padding-bottom:3px;color:rgba(255,255,255,.55);font-family:var(--mono)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.kv{font-family:var(--mono);font-size:11px;color:var(--faint)}
+.tag{display:inline-block;font-size:11px;padding:2px 7px;border:1px solid var(--line);border-radius:var(--r);color:var(--dim)}
+.tag.a{border-color:var(--accent-line);color:var(--accent);background:var(--accent-dim)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #1E2329;vertical-align:top}
+th{color:var(--dim);font-weight:600;font-size:11.5px;letter-spacing:.3px}
+td code,p code{font-family:var(--mono);font-size:11.5px;background:#1A1E23;padding:1px 5px;border-radius:3px;color:#B9D7E4}
+.note{border-left:3px solid var(--warn);background:rgba(245,165,36,.07);padding:10px 14px;font-size:12.5px;color:#D8DEE4;margin-top:10px;border-radius:0 var(--r) var(--r) 0}
+.ok{border-left-color:var(--rx);background:rgba(61,214,140,.07)}
+/* ───── mockup 通用 ───── */
+.stage{background:#08090B;border:1px solid var(--line);border-radius:var(--r2);padding:16px;overflow:hidden}
+.fit{transform-origin:top left}
+.cap{font-size:11.5px;color:var(--faint);margin:8px 2px 0;font-family:var(--mono)}
+.app{background:var(--bg);color:var(--text);font-size:12px;display:grid;overflow:hidden}
+.ico{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.btn{height:var(--ctl);padding:0 12px;border-radius:var(--r);border:1px solid var(--line2);background:var(--raised);color:var(--text);font-size:12px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#06181D;font-weight:650}
+.btn.tx{background:var(--tx);border-color:var(--tx);color:#fff;font-weight:650}
+.btn.gh{background:transparent}
+.chip{height:22px;padding:0 8px;border-radius:var(--r);border:1px solid var(--line2);font-size:11px;display:inline-flex;align-items:center;gap:5px;color:var(--dim)}
+.chip.on{border-color:var(--accent-line);color:var(--accent);background:var(--accent-dim)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--rx)}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:var(--r);overflow:hidden;height:var(--ctl)}
+.seg span{padding:0 10px;display:inline-flex;align-items:center;font-size:11.5px;color:var(--dim);border-right:1px solid var(--line2)}
+.seg span:last-child{border-right:none}
+.seg span.on{background:var(--accent-dim);color:var(--accent)}
+.field{height:var(--ctl);border:1px solid var(--line2);border-radius:var(--r);background:#121519;display:flex;align-items:center;padding:0 9px;color:var(--dim);font-size:12px;gap:6px}
+.slider{display:flex;align-items:center;gap:8px}
+.slider .tr{flex:1;height:4px;border-radius:2px;background:#262C33;position:relative}
+.slider .tr i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:var(--accent)}
+.slider .kn{width:12px;height:12px;border-radius:50%;background:var(--text);position:absolute;top:-4px;transform:translateX(-6px)}
+.tg{width:34px;height:18px;border-radius:9px;background:#2A3037;position:relative;flex:none}
+.tg.on{background:var(--accent)}
+.tg::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff}
+.tg.on::after{left:18px}
+/* 频谱 / 瀑布 */
+.spec{position:relative;background:#000;border-bottom:1px solid var(--line)}
+.spec svg{position:absolute;inset:0;width:100%;height:100%}
+.vfo{position:absolute;top:0;bottom:0;background:rgba(255,255,255,.10);border-left:1px solid var(--tx);border-right:1px solid var(--tx)}
+.vfo::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(255,220,90,.8)}
+.axis{height:18px;background:#000;border-top:1px solid #1E2329;display:flex;justify-content:space-between;align-items:center;padding:0 10px;font-family:var(--mono);font-size:10px;color:var(--faint)}
+.wf{position:relative;flex:1;background:
+  linear-gradient(180deg,rgba(0,0,0,.35),rgba(0,0,0,0)),
+  repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 1px,transparent 1px 64px),
+  linear-gradient(90deg,#000020 0%,#000050 18%,#1E90FF 38%,#0E3B6E 47%,#000030 52%,#0B2A55 62%,#1E90FF 78%,#FFFF00 86%,#FE6D16 92%,#C60000 100%);
+  background-size:100% 100%,100% 100%,100% 100%}
+.wf::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 1px,transparent 1px 7px)}
+.lbl{position:absolute;left:8px;top:6px;font-family:var(--mono);font-size:10px;color:var(--faint)}
+.sbar{height:8px;border-radius:2px;background:#23282E;position:relative;overflow:hidden;flex:1;min-width:90px}
+.sbar i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,var(--rx),#B7F5A6 70%,var(--warn))}
+/* 桌面 */
+.d{width:1440px;height:900px;grid-template-columns:56px 1fr 320px;grid-template-rows:48px 1fr 28px}
+.d .top{grid-column:1/4;display:flex;align-items:center;gap:12px;padding:0 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+.d .rail{grid-row:2/4;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 0}
+.rail .it{width:40px;height:40px;border-radius:var(--r);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--dim);font-size:9px}
+.rail .it.on{background:var(--accent-dim);color:var(--accent)}
+.d .main{grid-row:2;grid-column:2;display:flex;flex-direction:column;min-width:0}
+.d .insp{grid-row:2;grid-column:3;background:var(--panel);border-left:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:14px;overflow:hidden}
+.d .status{grid-column:2/4;grid-row:3;background:var(--panel);border-top:1px solid var(--line);display:flex;align-items:center;gap:14px;padding:0 12px;font-family:var(--mono);font-size:10.5px;color:var(--faint)}
+.freq{font-family:var(--mono);font-weight:600;letter-spacing:.5px;line-height:1}
+.freq .u{font-size:.5em;color:var(--dim);font-weight:500;margin-left:4px}
+.grp{border:1px solid var(--line);border-radius:var(--r2);background:#13161A}
+.grp>.h{display:flex;align-items:center;justify-content:space-between;padding:7px 10px;font-size:11px;font-weight:650;color:var(--dim);letter-spacing:.5px;border-bottom:1px solid var(--line)}
+.grp .b{padding:9px 10px;display:flex;flex-direction:column;gap:9px}
+.ln{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px}
+.ln>span:first-child{color:var(--dim);flex:none}
+.bands{display:flex;gap:6px;padding:8px 10px;background:#0B0D0F;border-top:1px solid var(--line)}
+.bands .b2{flex:1;height:28px;border:1px solid var(--line2);border-radius:var(--r);display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--dim);font-family:var(--mono)}
+.bands .b2.on{border-color:var(--accent-line);color:var(--accent);background:var(--accent-dim)}
+/* 手机横屏 */
+.p{width:843px;height:376px;grid-template-columns:48px 1fr;grid-template-rows:44px 1fr 40px}
+.p .top{grid-column:1/3;display:flex;align-items:center;gap:8px;padding:0 8px;background:var(--panel);border-bottom:1px solid var(--line)}
+.p .rail{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 0}
+.p .rail .it{width:36px;height:36px}
+.p .main{display:flex;flex-direction:column;min-width:0}
+.p .bands{padding:6px 8px}
+.p .bands .b2{height:28px}
+.drawer{position:absolute;right:0;top:44px;bottom:40px;width:300px;background:var(--panel);border-left:1px solid var(--line);padding:10px;display:flex;flex-direction:column;gap:10px}
+/* 手机竖屏 */
+.v{width:393px;height:873px;grid-template-rows:56px 1fr 56px}
+.v .top{display:flex;align-items:center;gap:8px;padding:0 10px;background:var(--panel);border-bottom:1px solid var(--line)}
+.v .main{display:flex;flex-direction:column;min-width:0}
+.v .tabs{display:grid;grid-template-columns:repeat(6,1fr);background:var(--panel);border-top:1px solid var(--line)}
+.v .tabs .it{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:10px;color:var(--dim)}
+.v .tabs .it.on{color:var(--accent)}
+/* 模块列表（替代 15 个大按键） */
+.mlist{display:flex;flex-direction:column;gap:1px;background:var(--line);overflow:hidden}
+.mgrp{background:var(--bg);padding:7px 10px 4px;font-size:10.5px;letter-spacing:.6px;color:var(--faint);font-weight:650}
+.mrow{display:flex;align-items:center;gap:10px;background:var(--panel);padding:9px 12px 9px 10px;min-height:52px}
+.mrow>div{min-width:0}
+.mrow.on{background:var(--accent-dim)}
+.mrow .nm{font-size:13px;font-weight:600}
+.mrow .ds{font-size:11px;color:var(--dim);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mrow .bd{margin-left:auto;flex:none;font-size:10.5px;font-family:var(--mono);color:var(--faint);display:flex;align-items:center;gap:5px}
+.mrow .bd .d2{width:6px;height:6px;border-radius:50%;background:var(--rx)}
+.mrow .bd .d2.idle{background:var(--faint)}
+.mrow .bd .d2.warn{background:var(--warn)}
+/* 组件规格 */
+.demo{background:var(--panel);border:1px solid var(--line);border-radius:var(--r2);padding:14px;display:flex;flex-direction:column;gap:12px}
+.icons{display:grid;grid-template-columns:repeat(8,1fr);gap:10px}
+.icons div{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10px;color:var(--faint)}
+.stepper{display:inline-flex;align-items:center;border:1px solid var(--line2);border-radius:var(--r);height:var(--ctl);overflow:hidden}
+.stepper b{font-family:var(--mono);font-size:12px;padding:0 10px;color:var(--text);font-weight:500}
+.stepper i{width:26px;height:100%;display:flex;align-items:center;justify-content:center;color:var(--dim);border-left:1px solid var(--line2)}
+.stepper i:first-child{border-left:none;border-right:1px solid var(--line2)}
+</style>
+</head>
+<body>
+<svg style="display:none">
+  <symbol id="i-spectrum" viewBox="0 0 24 24"><path d="M3 18l4-7 3 4 4-9 3 6 4-3"/></symbol>
+  <symbol id="i-tune" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 12l4.5-3.5"/><path d="M12 4v2M20 12h-2M12 20v-2M4 12h2"/></symbol>
+  <symbol id="i-mode" viewBox="0 0 24 24"><path d="M2 12c2.5-7 5-7 7.5 0s5 7 7.5 0 3.5-5 5-2"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+  <symbol id="i-log" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
+  <symbol id="i-sat" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M5 5l4 4M19 19l-4-4M19 5l-4 4M5 19l4-4"/></symbol>
+  <symbol id="i-set" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></symbol>
+  <symbol id="i-vol" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.5-5.8"/><path d="M20 4v5h-5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4-6 4z"/></symbol>
+  <symbol id="i-rec" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/></symbol>
+</svg>
+
+<div class="wrap">
+  <div class="hdr">
+    <div>
+      <h1>radio-suite UI 重设计方案</h1>
+      <p class="sub">方向：SDR++ / GQRX 风格 · 桌面 + 手机两端 · 全面重设计 · <b>方案稿，未动代码</b></p>
+    </div>
+    <div class="accents">强调色
+      <button class="on" onclick="setAcc('cyan',this)">青（SDR++ 感）</button>
+      <button onclick="setAcc('amber',this)">琥珀（硬件感）</button>
+      <button onclick="setAcc('indigo',this)">靛蓝</button>
+    </div>
+  </div>
+
+  <h2>1 · 设计原则</h2>
+  <div class="grid3">
+    <div class="card"><h4>频谱是主角</h4><p>瀑布占最大面积，其余界面都是它的"检查器"。控件不与频谱抢面积。</p></div>
+    <div class="card"><h4>频率是唯一的大数字</h4><p>等宽字体、大字号、可点数字调谐（滚轮 / 上下 / 直接输入）。其它读数一律小字。</p></div>
+    <div class="card"><h4>一个强调色</h4><p>中性深灰为底；强调色只表示"当前选中 / 活动"。功能色只表示状态（TX 红 / RX 绿 / 告警琥珀）。</p></div>
+    <div class="card"><h4>分组，不堆叠</h4><p>右侧检查器按「接收机 / 音频 / 显示 / QSO」分组可折叠，一行一个"标签 + 控件"。</p></div>
+    <div class="card"><h4>两端同一信息架构</h4><p>都是 频谱 · 调谐 · 制式 · 面板 · 日志 · 卫星 六项；桌面走左轨，手机横屏走左窄轨 + 抽屉，竖屏走底栏。</p></div>
+    <div class="card"><h4>触控与鼠标各取所需</h4><p>桌面控件高 32px；手机命中区 ≥48dp，分段控件取代一排小按钮。</p></div>
+  </div>
+
+  <h2>2 · 设计令牌</h2>
+  <h3>中性色（两端共用）</h3>
+  <div class="sw">
+    <div style="background:#0F1114">bg 0F1114</div><div style="background:#16191D">panel</div><div style="background:#1D2126">raised</div>
+    <div style="background:#2A3037">line</div><div style="background:#353C45">line2</div><div style="background:#98A1AB">dim</div>
+    <div style="background:#E6E9EC;color:#111">text</div>
+  </div>
+  <h3>强调色（三套，点右上角切换）与状态色</h3>
+  <div class="sw">
+    <div style="background:#35C8E8;color:#06181D">青 35C8E8</div><div style="background:#F2A93B;color:#1A1203">琥珀 F2A93B</div>
+    <div style="background:#7C9CFF;color:#0A0F24">靛蓝 7C9CFF</div><div style="background:#E5484D">TX</div>
+    <div style="background:#3DD68C;color:#04140B">RX</div><div style="background:#F5A524;color:#1A1203">告警</div>
+  </div>
+  <div class="grid2" style="margin-top:12px">
+    <div class="card">
+      <h4>字体</h4>
+      <p>频率 / 数值：<code>JetBrains Mono</code>（桌面）· <code>DejaVu Sans Mono</code>（Android 套件自带）。<br>
+      界面文字：<code>Inter</code> / <code>PingFang SC</code> / <code>Microsoft YaHei UI</code>。<br>
+      字号：频率 28px（桌面）/ 20dp（手机）· 分组标题 12px · 正文 13px · 标签 12px · 最小 11px。</p>
+    </div>
+    <div class="card">
+      <h4>尺度</h4>
+      <p>间距 4 / 8 / 12 / 16 / 24。圆角：控件 4px、面板 6px（<b>不用大圆角、不用阴影</b>）。<br>
+      控件高：桌面 32px，手机 44–48dp。描边 1px <code>#2A3037</code>。<br>
+      图标：20px 线性，1.6px 描边，颜色随文字（<code>currentColor</code>）。</p>
+    </div>
+  </div>
+
+  <h2>3 · 桌面端（1440×900）</h2>
+  <div class="stage"><div class="fit" data-w="1440" data-h="900">
+    <div class="app d">
+      <div class="top">
+        <svg class="ico"><use href="#i-menu"/></svg>
+        <span class="btn"><svg class="ico" style="width:16px;height:16px"><use href="#i-play"/></svg>源</span>
+        <svg class="ico" style="width:18px;height:18px;color:var(--dim)"><use href="#i-vol"/></svg>
+        <div class="slider" style="width:90px"><div class="tr"><i style="width:62%"></i><span class="kn" style="left:62%"></span></div></div>
+        <div style="flex:1"></div>
+        <div class="freq" style="font-size:28px">14.270.000<span class="u">MHz</span></div>
+        <div class="stepper"><i>−</i><b>1 kHz</b><i>+</i></div>
+        <div class="seg"><span class="on">USB</span><span>LSB</span><span>CW</span><span>AM</span><span>FM</span><span>WFM</span></div>
+        <div style="flex:1"></div>
+        <div style="display:flex;flex-direction:column;gap:3px;width:150px">
+          <div class="sbar"><i style="width:56%"></i></div>
+          <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:9px;color:var(--faint)"><span>S5.5</span><span>-108 dBm</span></div>
+        </div>
+        <span class="btn tx"><svg class="ico" style="width:16px;height:16px"><use href="#i-mic"/></svg>PTT · RX</span>
+        <span class="chip on"><span class="dot"></span>udp · 192.168.137.1</span>
+      </div>
+      <div class="rail">
+        <div class="it on"><svg class="ico"><use href="#i-spectrum"/></svg>频谱</div>
+        <div class="it"><svg class="ico"><use href="#i-tune"/></svg>调谐</div>
+        <div class="it"><svg class="ico"><use href="#i-mode"/></svg>制式</div>
+        <div class="it"><svg class="ico"><use href="#i-panel"/></svg>面板</div>
+        <div class="it"><svg class="ico"><use href="#i-log"/></svg>日志</div>
+        <div class="it"><svg class="ico"><use href="#i-sat"/></svg>卫星</div>
+        <div style="flex:1"></div>
+        <div class="it"><svg class="ico"><use href="#i-set"/></svg>设置</div>
+      </div>
+      <div class="main">
+        <div class="spec" style="height:240px">
+          <svg viewBox="0 0 1000 240" preserveAspectRatio="none">
+            <g stroke="#323232" stroke-width="1">
+              <path d="M0 40H1000M0 90H1000M0 140H1000M0 190H1000"/>
+              <path d="M125 0V240M250 0V240M375 0V240M500 0V240M625 0V240M750 0V240M875 0V240"/>
+            </g>
+            <path d="M0 200 L40 196 L80 188 L120 192 L160 180 L200 184 L240 176 L280 181 L320 168 L360 172 L400 160 L430 120 L455 96 L470 132 L500 150 L540 158 L580 152 L620 162 L660 150 L700 156 L740 144 L780 150 L820 158 L860 152 L900 160 L940 156 L1000 162 L1000 240 L0 240 Z" fill="#66E5FF" fill-opacity=".18"/>
+            <path d="M0 200 L40 196 L80 188 L120 192 L160 180 L200 184 L240 176 L280 181 L320 168 L360 172 L400 160 L430 120 L455 96 L470 132 L500 150 L540 158 L580 152 L620 162 L660 150 L700 156 L740 144 L780 150 L820 158 L860 152 L900 160 L940 156 L1000 162" fill="none" stroke="#66E5FF" stroke-width="1.4"/>
+            <path d="M0 190 L40 186 L80 178 L120 182 L160 170 L200 174 L240 166 L280 171 L320 158 L360 162 L400 150 L430 108 L455 84 L470 122 L500 140 L540 148 L580 142 L620 152 L660 140 L700 146 L740 134 L780 140 L820 148 L860 142 L900 150 L940 146 L1000 152" fill="none" stroke="#F2C94C" stroke-width="1" stroke-opacity=".7"/>
+          </svg>
+          <div class="vfo" style="left:41%;width:9%"></div>
+          <span class="lbl">-120 dBFS · FFT 8192</span>
+        </div>
+        <div class="axis"><span>14.262</span><span>14.264</span><span>14.266</span><span>14.268</span><span>14.270</span><span>14.272</span><span>14.274</span><span>14.276</span><span>14.278 MHz</span></div>
+        <div class="wf"></div>
+        <div class="bands">
+          <div class="b2">40m</div><div class="b2 on">20m</div><div class="b2">15m</div><div class="b2">10m</div><div class="b2">6m</div><div class="b2">2m</div><div class="b2">70cm</div>
+          <div class="b2">AIR</div><div class="b2">BC-FM</div><div class="b2">BC-SW</div>
+        </div>
+      </div>
+      <div class="insp">
+        <div class="grp"><div class="h">接收机<span class="kv">VFO A</span></div><div class="b">
+          <div class="ln"><span>模式</span><div class="seg"><span class="on">USB</span><span>LSB</span><span>CW</span><span>AM</span><span>FM</span></div></div>
+          <div class="ln"><span>带宽</span><div class="field" style="width:150px">2.4 kHz ▾</div></div>
+          <div class="ln"><span>AGC</span><div class="seg"><span>F</span><span class="on">M</span><span>S</span></div></div>
+          <div class="ln"><span>静噪</span><div class="slider" style="width:150px"><div class="tr"><i style="width:35%"></i><span class="kn" style="left:35%"></span></div></div></div>
+          <div class="ln"><span>NB / NR / NOTCH</span><div class="row"><span class="tg"></span><span class="tg on"></span><span class="tg"></span></div></div>
+          <div class="ln"><span>ATT / PAMP</span><div class="row"><span class="chip">ATT 20dB</span><span class="chip on">PAMP P1</span></div></div>
+        </div></div>
+        <div class="grp"><div class="h">音频</div><div class="b">
+          <div class="ln"><span>音量</span><div class="slider" style="width:150px"><div class="tr"><i style="width:62%"></i><span class="kn" style="left:62%"></span></div></div></div>
+          <div class="ln"><span>网络音频 50003</span><span class="tg on"></span></div>
+        </div></div>
+        <div class="grp"><div class="h">显示</div><div class="b">
+          <div class="ln"><span>FFT 点数</span><div class="field" style="width:150px">8192 ▾</div></div>
+          <div class="ln"><span>量程 min / max</span><span class="kv">-120 / -20 dB</span></div>
+          <div class="ln"><span>色图</span><div class="field" style="width:150px">Classic ▾</div></div>
+        </div></div>
+        <div class="grp"><div class="h">QSO</div><div class="b">
+          <div class="ln"><span>呼号</span><div class="field" style="width:150px">BH6SUC</div></div>
+          <div class="row"><span class="btn pri">记 QSO</span><span class="btn">ADIF 导出</span></div>
+        </div></div>
+      </div>
+      <div class="status"><span>transport: udp · radio: IC-705</span><span>audio 48 kHz</span><span style="flex:1"></span><span>UTC 12:49:07</span></div>
+    </div>
+  </div></div>
+  <p class="cap">左轨导航 · 顶栏频率与状态 · 中央频谱+瀑布+频段行 · 右侧分组检查器 · 底栏状态。现有 15 个工作台大按键收进「面板」页，不再占主界面。</p>
+
+  <h2>4 · 手机端</h2>
+  <div class="grid2">
+    <div>
+      <h3>横屏 843×376dp（调试时最常遇到，也是最紧的形态）</h3>
+      <div class="stage"><div class="fit" data-w="843" data-h="376">
+        <div class="app p" style="position:relative">
+          <div class="top">
+            <div class="freq" style="font-size:20px">14.270.000<span class="u">MHz</span></div>
+            <div class="stepper" style="height:30px"><i>−</i><b>1k</b><i>+</i></div>
+            <span class="chip on">USB</span>
+            <div style="flex:1"></div>
+            <div class="sbar" style="max-width:110px"><i style="width:56%"></i></div>
+            <span class="btn tx" style="height:30px;padding:0 10px">PTT</span>
+          </div>
+          <div class="rail">
+            <div class="it on"><svg class="ico" style="width:18px;height:18px"><use href="#i-spectrum"/></svg></div>
+            <div class="it"><svg class="ico" style="width:18px;height:18px"><use href="#i-tune"/></svg></div>
+            <div class="it"><svg class="ico" style="width:18px;height:18px"><use href="#i-mode"/></svg></div>
+            <div class="it"><svg class="ico" style="width:18px;height:18px"><use href="#i-panel"/></svg></div>
+            <div class="it"><svg class="ico" style="width:18px;height:18px"><use href="#i-log"/></svg></div>
+            <div class="it"><svg class="ico" style="width:18px;height:18px"><use href="#i-sat"/></svg></div>
+          </div>
+          <div class="main">
+            <div class="spec" style="height:96px">
+              <svg viewBox="0 0 1000 240" preserveAspectRatio="none">
+                <g stroke="#323232" stroke-width="1"><path d="M0 60H1000M0 120H1000M0 180H1000"/><path d="M250 0V240M500 0V240M750 0V240"/></g>
+                <path d="M0 200 L80 188 L160 180 L240 176 L320 168 L400 160 L430 120 L455 96 L470 132 L500 150 L580 152 L660 150 L740 144 L820 158 L900 160 L1000 162 L1000 240 L0 240 Z" fill="#66E5FF" fill-opacity=".18"/>
+                <path d="M0 200 L80 188 L160 180 L240 176 L320 168 L400 160 L430 120 L455 96 L470 132 L500 150 L580 152 L660 150 L740 144 L820 158 L900 160 L1000 162" fill="none" stroke="#66E5FF" stroke-width="1.6"/>
+              </svg>
+              <div class="vfo" style="left:41%;width:9%"></div>
+            </div>
+            <div class="axis"><span>14.262</span><span>14.266</span><span>14.270</span><span>14.274</span><span>14.278</span></div>
+            <div class="wf"></div>
+            <div class="bands">
+              <div class="b2">40m</div><div class="b2 on">20m</div><div class="b2">15m</div><div class="b2">10m</div><div class="b2">6m</div><div class="b2">2m</div><div class="b2">70cm</div>
+            </div>
+          </div>
+          <div class="drawer">
+            <div class="grp"><div class="h">接收机</div><div class="b">
+              <div class="ln"><span>模式</span><div class="seg" style="height:40px"><span class="on">USB</span><span>LSB</span><span>CW</span><span>AM</span></div></div>
+              <div class="ln"><span>AGC</span><div class="seg" style="height:40px"><span>F</span><span class="on">M</span><span>S</span></div></div>
+              <div class="ln"><span>静噪</span><div class="slider" style="width:150px"><div class="tr"><i style="width:35%"></i><span class="kn" style="left:35%"></span></div></div></div>
+            </div></div>
+            <div class="grp"><div class="h">显示</div><div class="b">
+              <div class="ln"><span>FFT 点数</span><div class="field" style="width:150px;height:40px">8192 ▾</div></div>
+              <div class="ln"><span>色图</span><div class="field" style="width:150px;height:40px">Classic ▾</div></div>
+            </div></div>
+            <span class="btn gh" style="height:44px;justify-content:center"><svg class="ico" style="width:16px;height:16px"><use href="#i-close"/></svg>关闭</span>
+          </div>
+        </div>
+      </div></div>
+      <p class="cap">左窄轨 48dp · 顶栏 44dp · 底部频段行 40dp · 点「调谐 / 制式」时右侧滑出抽屉（图中为打开态）。抽屉内控件高 40–44dp。</p>
+    </div>
+    <div>
+      <h3>竖屏 393×873dp</h3>
+      <div class="stage" style="display:flex;justify-content:center"><div class="fit" data-w="393" data-h="873">
+        <div class="app v">
+          <div class="top">
+            <div class="freq" style="font-size:22px">14.270.000<span class="u">MHz</span></div>
+            <div style="flex:1"></div>
+            <span class="chip on">USB</span>
+            <span class="btn tx" style="height:34px">PTT</span>
+          </div>
+          <div class="main">
+            <div class="spec" style="height:150px">
+              <svg viewBox="0 0 1000 240" preserveAspectRatio="none">
+                <g stroke="#323232" stroke-width="1"><path d="M0 60H1000M0 120H1000M0 180H1000"/></g>
+                <path d="M0 200 L80 188 L160 180 L240 176 L320 168 L400 160 L430 120 L455 96 L470 132 L500 150 L580 152 L660 150 L740 144 L820 158 L900 160 L1000 162 L1000 240 L0 240 Z" fill="#66E5FF" fill-opacity=".18"/>
+                <path d="M0 200 L80 188 L160 180 L240 176 L320 168 L400 160 L430 120 L455 96 L470 132 L500 150 L580 152 L660 150 L740 144 L820 158 L900 160 L1000 162" fill="none" stroke="#66E5FF" stroke-width="2"/>
+              </svg>
+              <div class="vfo" style="left:41%;width:9%"></div>
+            </div>
+            <div class="axis"><span>14.262</span><span>14.270</span><span>14.278</span></div>
+            <div class="wf"></div>
+            <div class="bands">
+              <div class="b2">40m</div><div class="b2 on">20m</div><div class="b2">15m</div><div class="b2">10m</div><div class="b2">6m</div>
+            </div>
+          </div>
+          <div class="tabs">
+            <div class="it on"><svg class="ico" style="width:20px;height:20px"><use href="#i-spectrum"/></svg>频谱</div>
+            <div class="it"><svg class="ico" style="width:20px;height:20px"><use href="#i-tune"/></svg>调谐</div>
+            <div class="it"><svg class="ico" style="width:20px;height:20px"><use href="#i-mode"/></svg>制式</div>
+            <div class="it"><svg class="ico" style="width:20px;height:20px"><use href="#i-panel"/></svg>面板</div>
+            <div class="it"><svg class="ico" style="width:20px;height:20px"><use href="#i-log"/></svg>日志</div>
+            <div class="it"><svg class="ico" style="width:20px;height:20px"><use href="#i-sat"/></svg>卫星</div>
+          </div>
+        </div>
+      </div></div>
+      <p class="cap">竖屏保留底部 6 页签（现有形态），频谱区占满，频段行上移。</p>
+    </div>
+  </div>
+
+  <h2>4b · 工作台入口：15 个大按键 → 模块列表</h2>
+  <p class="sub">你的判断是对的：手机上塞 15 个大按键不合理，单独开一屏放 15 个大按键也不合理。改成 SDR++ 的 <b>modules</b> 思路——一个入口 + 分组列表 + 每行带状态。列表行 52dp，15 项滚动即可，比 3×5 大按钮网格省一半以上空间，而且能显示大按键根本显示不了的东西：<b>哪个模块正在跑、最近什么时候动过、没配置的是哪个</b>。</p>
+  <div class="grid2" style="margin-top:14px">
+    <div>
+      <h3>手机横屏：左窄轨最后一项「模块」→ 右侧抽屉列表</h3>
+      <div class="stage"><div class="fit" data-w="843" data-h="376">
+        <div class="app p" style="position:relative">
+          <div class="top">
+            <div class="freq" style="font-size:20px">14.270.000<span class="u">MHz</span></div>
+            <div class="stepper" style="height:30px"><i>−</i><b>1k</b><i>+</i></div>
+            <span class="chip on">USB</span>
+            <div style="flex:1"></div>
+            <span class="btn tx" style="height:30px;padding:0 10px">PTT</span>
+          </div>
+          <div class="rail">
+            <div class="it"><svg class="ico" style="width:18px;height:18px"><use href="#i-spectrum"/></svg></div>
+            <div class="it"><svg class="ico" style="width:18px;height:18px"><use href="#i-tune"/></svg></div>
+            <div class="it"><svg class="ico" style="width:18px;height:18px"><use href="#i-log"/></svg></div>
+            <div class="it"><svg class="ico" style="width:18px;height:18px"><use href="#i-sat"/></svg></div>
+            <div style="flex:1"></div>
+            <div class="it on"><svg class="ico" style="width:18px;height:18px"><use href="#i-panel"/></svg></div>
+          </div>
+          <div class="main">
+            <div class="wf"></div>
+            <div class="bands">
+              <div class="b2">40m</div><div class="b2 on">20m</div><div class="b2">15m</div><div class="b2">10m</div><div class="b2">6m</div><div class="b2">2m</div>
+            </div>
+          </div>
+          <div class="drawer" style="width:330px;padding:0;overflow:auto">
+            <div class="mlist">
+              <div class="mgrp">通信</div>
+              <div class="mrow on"><svg class="ico"><use href="#i-mode"/></svg><div><div class="nm">FT8 本机解码</div><div class="ds">PCM→槽解码，双击回填</div></div><div class="bd"><span class="d2"></span>解码中</div></div>
+              <div class="mrow"><svg class="ico"><use href="#i-mode"/></svg><div><div class="nm">WSJT-X 接入</div><div class="ds">UDP 解码 / QSO / WSPR</div></div><div class="bd">12:41</div></div>
+              <div class="mrow"><svg class="ico"><use href="#i-mic"/></svg><div><div class="nm">语音 中继</div><div class="ds">中继频差 / 亚音</div></div><div class="bd"><span class="d2 idle"></span></div></div>
+              <div class="mrow"><svg class="ico"><use href="#i-rec"/></svg><div><div class="nm">SSTV 解码</div><div class="ds">模式 / 校准 / 保存图片</div></div><div class="bd"><span class="d2 idle"></span></div></div>
+              <div class="mrow"><svg class="ico"><use href="#i-mode"/></svg><div><div class="nm">DTMF 编解码</div><div class="ds">音码互转</div></div><div class="bd"><span class="d2 idle"></span></div></div>
+              <div class="mgrp">观测</div>
+              <div class="mrow"><svg class="ico"><use href="#i-sat"/></svg><div><div class="nm">卫星 跟踪</div><div class="ds">过境窗口 / 多普勒预置</div></div><div class="bd"><span class="d2 warn"></span>下次 13:22</div></div>
+              <div class="mrow"><svg class="ico"><use href="#i-spectrum"/></svg><div><div class="nm">扫描台</div><div class="ds">IQ 信道扫描 / 自动跳频</div></div><div class="bd"><span class="d2 idle"></span></div></div>
+              <div class="mrow"><svg class="ico"><use href="#i-spectrum"/></svg><div><div class="nm">信号工作台</div><div class="ds">星座图 / 眼图 / EVM</div></div><div class="bd"><span class="d2 idle"></span></div></div>
+              <div class="mgrp">记录与管理</div>
+              <div class="mrow"><svg class="ico"><use href="#i-log"/></svg><div><div class="nm">日志 / ADIF</div><div class="ds">QSO 列表与导出</div></div><div class="bd">128 条</div></div>
+              <div class="mrow"><svg class="ico"><use href="#i-book"/></svg><div><div class="nm">存储 信道</div><div class="ds">本地记忆槽</div></div><div class="bd">12 槽</div></div>
+              <div class="mrow"><svg class="ico"><use href="#i-panel"/></svg><div><div class="nm">看板 PSDR</div><div class="ds">进度 + 备忘录（课表 :8787）</div></div><div class="bd"><span class="d2 warn"></span>服务未起</div></div>
+              <div class="mrow"><svg class="ico"><use href="#i-set"/></svg><div><div class="nm">自检 台账</div><div class="ds">硬件事实与判定</div></div><div class="bd"><span class="d2 idle"></span></div></div>
+            </div>
+          </div>
+        </div>
+      </div></div>
+      <p class="cap">每行 52dp：图标 + 名称 + 一行说明 + 状态。分组小标题「通信 / 观测 / 记录与管理」。当前打开的模块整行高亮。</p>
+    </div>
+    <div>
+      <h3>桌面：左轨「模块」→ 可搜索浮层</h3>
+      <div class="stage"><div class="fit" data-w="420" data-h="560">
+        <div style="width:420px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r2);overflow:hidden;color:var(--text);font-size:12px">
+          <div style="display:flex;align-items:center;gap:8px;padding:10px;border-bottom:1px solid var(--line)">
+            <div class="field" style="flex:1;height:30px">搜索模块…</div>
+            <svg class="ico" style="width:16px;height:16px;color:var(--dim)"><use href="#i-close"/></svg>
+          </div>
+          <div class="mlist">
+            <div class="mgrp">通信 · 6</div>
+            <div class="mrow"><svg class="ico"><use href="#i-mode"/></svg><div><div class="nm">FT8 本机解码</div><div class="ds">PCM→槽解码，双击回填</div></div><div class="bd"><span class="d2"></span>解码中</div></div>
+            <div class="mrow"><svg class="ico"><use href="#i-mode"/></svg><div><div class="nm">WSJT-X 接入</div><div class="ds">UDP 解码 / QSO / WSPR</div></div><div class="bd">12:41</div></div>
+            <div class="mrow"><svg class="ico"><use href="#i-mic"/></svg><div><div class="nm">语音 中继</div><div class="ds">中继频差 / 亚音</div></div><div class="bd"><span class="d2 idle"></span></div></div>
+            <div class="mgrp">观测 · 4</div>
+            <div class="mrow"><svg class="ico"><use href="#i-sat"/></svg><div><div class="nm">卫星 跟踪</div><div class="ds">过境窗口 / 多普勒预置</div></div><div class="bd"><span class="d2 warn"></span>下次 13:22</div></div>
+            <div class="mrow"><svg class="ico"><use href="#i-spectrum"/></svg><div><div class="nm">扫描台</div><div class="ds">IQ 信道扫描 / 自动跳频</div></div><div class="bd"><span class="d2 idle"></span></div></div>
+            <div class="mgrp">记录与管理 · 5</div>
+            <div class="mrow"><svg class="ico"><use href="#i-log"/></svg><div><div class="nm">日志 / ADIF</div><div class="ds">QSO 列表与导出</div></div><div class="bd">128 条</div></div>
+            <div class="mrow"><svg class="ico"><use href="#i-panel"/></svg><div><div class="nm">看板 PSDR</div><div class="ds">进度 + 备忘录（课表 :8787）</div></div><div class="bd"><span class="d2 warn"></span>服务未起</div></div>
+          </div>
+        </div>
+      </div></div>
+      <p class="cap">桌面同一份列表，多一个搜索框；常用 4 项（频谱 / 日志 / 卫星 / 模块）常驻左轨图标，其余走这里。</p>
+      <div class="card" style="margin-top:12px">
+        <h4>为什么这样更好</h4>
+        <p>① 一屏放得下，不用在 15 个色块里找；② 每行能带<b>状态</b>（运行中 / 最近活动 / 未配置 / 服务未起），大按键做不到；③ 两端共用同一份清单与图标，加一个工作台只是加一行；④ 搜索框让"我要找哪个模块"变成打字而不是扫视。</p>
+      </div>
+    </div>
+  </div>
+
+  <h2>5 · 组件规格</h2>
+  <div class="grid2">
+    <div class="demo">
+      <h3 style="margin:0">按钮 / 分段 / 步进</h3>
+      <div class="row"><span class="btn pri">记 QSO</span><span class="btn">ADIF 导出</span><span class="btn gh">取消</span><span class="btn tx">PTT</span></div>
+      <div class="row"><div class="seg"><span class="on">USB</span><span>LSB</span><span>CW</span><span>AM</span><span>FM</span></div></div>
+      <div class="row"><div class="stepper"><i>−</i><b>1 kHz</b><i>+</i></div><span class="chip on">20m</span><span class="chip">ATT</span></div>
+      <p class="sub" style="margin:0">主按钮=强调色实底（每屏最多 1 个）；危险操作（发射）用 TX 红；分段控件取代"一排互斥小按钮"。</p>
+    </div>
+    <div class="demo">
+      <h3 style="margin:0">滑块 / 开关 / 输入</h3>
+      <div class="ln"><span>音量</span><div class="slider" style="width:220px"><div class="tr"><i style="width:62%"></i><span class="kn" style="left:62%"></span></div><span class="kv">62</span></div></div>
+      <div class="ln"><span>网络音频</span><span class="tg on"></span></div>
+      <div class="ln"><span>呼号</span><div class="field" style="width:220px">BH6SUC</div></div>
+      <p class="sub" style="margin:0">滑块必带数值读数；开关只用于二元状态；下拉用带 ▾ 的字段样式，不用系统原生下拉外观。</p>
+    </div>
+  </div>
+  <h3>图标集（线性 20px / 1.6px，颜色随文字）</h3>
+  <div class="demo"><div class="icons">
+    <div><svg class="ico"><use href="#i-spectrum"/></svg>频谱</div>
+    <div><svg class="ico"><use href="#i-tune"/></svg>调谐</div>
+    <div><svg class="ico"><use href="#i-mode"/></svg>制式</div>
+    <div><svg class="ico"><use href="#i-panel"/></svg>面板</div>
+    <div><svg class="ico"><use href="#i-log"/></svg>日志</div>
+    <div><svg class="ico"><use href="#i-sat"/></svg>卫星</div>
+    <div><svg class="ico"><use href="#i-set"/></svg>设置</div>
+    <div><svg class="ico"><use href="#i-play"/></svg>源</div>
+    <div><svg class="ico"><use href="#i-vol"/></svg>音量</div>
+    <div><svg class="ico"><use href="#i-mic"/></svg>发射</div>
+    <div><svg class="ico"><use href="#i-link"/></svg>连接</div>
+    <div><svg class="ico"><use href="#i-refresh"/></svg>刷新</div>
+    <div><svg class="ico"><use href="#i-book"/></svg>书签</div>
+    <div><svg class="ico"><use href="#i-rec"/></svg>录音</div>
+    <div><svg class="ico"><use href="#i-close"/></svg>关闭</div>
+    <div><svg class="ico"><use href="#i-menu"/></svg>菜单</div>
+  </div>
+  <p class="sub" style="margin:0">美术方向：全部线性图标，<b>不用拟物、不用彩色图标</b>；选中态靠强调色，不靠换图。</p></div>
+
+  <h2>6 · 美术：频谱与瀑布</h2>
+  <div class="grid2">
+    <div class="card"><h4>频谱描迹</h4><p>黑底、网格 <code>#323232</code>（1px、吸附整像素）、描迹 <code>#66E5FF</code> 1.4px + 同色 0.18 透明度填充、峰值保持线黄色 <code>#F2C94C</code>、VFO 半透明白块 + 红色带宽边 + 黄色中心线。刻度单独一条黑底轴带（1-2-5 步进），不压在曲线上。</p></div>
+    <div class="card"><h4>瀑布色图</h4><p>用 SDR++ Classic 15 段（<code>#000020 → #1E90FF → #FFFFFF → #FFFF00 → #FE6D16 → #C60000</code>）线性插值成 256+ 项查找表，底噪必须落在深色端；再提供 2 套备选（Navy heat / GQRX 256 段）。当前实现的蓝色块状瀑布要换掉。</p></div>
+    <div class="card"><h4>应用图标 / 启动图</h4><p>黑底 + 一段频谱折线 + 强调色描边；启动图用同一条折线居中，不加文字。</p></div>
+    <div class="card"><h4>S 表：现状确实有问题（已查代码）</h4><p><code>SMeterWidget</code> 写死 <code>setMinimumSize(240,108)</code> / <code>setMaximumSize(320,124)</code>，而手机横屏整屏可用高只有 <b>376dp</b>——它一个部件就吃掉近 1/3 屏高；且 240px 宽时半圆上的 <code>Consolas 8pt</code> 刻度（S0/S3/S6/S9/+20/+40/+60）挤在一起。另外 33ms 常驻定时器一直在重绘。</p>
+    <p style="margin-top:6px"><b>方案</b>：桌面保留半圆表（空间够，硬件感值得留）；<b>手机端换成顶栏一条细 S 条 + 数字读数</b>（高 8dp，Po/SWR 同样收成一条），把省下的近 100dp 全给瀑布。两端共用同一套 S 标定（<code>smeter_scale.h</code> 不动）。</p></div>
+    <div class="card"><h4>其它硬件感控件</h4><p>M-Tune 旋钮桌面保留、统一配色；手机端主界面不出旋钮（调谐用步进器 + 点频谱 + 数字键盘）。Po/SWR 双条表手机端收成一条细条。</p></div>
+  </div>
+
+  <h2>7 · 现状 → 新方案（改动清单）</h2>
+  <table>
+    <tr><th>区域</th><th>现状</th><th>新方案</th><th>影响</th></tr>
+    <tr><td>主题</td><td>无主题文件，<code>setStyleSheet</code> 散在 12+ 个 <code>.cpp</code>，颜色各写各的</td><td>一套令牌（<code>theme.h</code> + 生成的 QSS），控件样式全部引用令牌</td><td>改动面大但机械；<b>可先只做这一步</b>，不动布局就能统一观感</td></tr>
+    <tr><td>顶栏</td><td>LCD 条：频率/制式/transport/PTT/指针 S 表/Po-SWR</td><td>频率大数字 + 步进器 + 制式分段 + 细 S 条 + PTT + 连接 chip</td><td>指针表与 Po/SWR 移入检查器或日志页</td></tr>
+    <tr><td>主区</td><td>频谱+瀑布 + 一大片控件网格（频段/制式/开关/步进/输频…）</td><td>频谱+瀑布占满；控件按组进右侧检查器</td><td>桌面布局重构（两列 → 三区）</td></tr>
+    <tr><td>工作台入口</td><td>15 个彩色大按键堆在主界面右侧（手机面板页也是 3×5 网格）</td><td>见 <b>4b</b>：一个「模块」入口 + 分组可搜索列表，每行带状态；常用 4 项常驻左轨图标</td><td>主界面清爽；<code>sat_big_btn_</code> 遮挡问题一并消失；15 项不再挤一屏</td></tr>
+    <tr><td>导航</td><td>桌面无导航（都在主界面）；手机底部 6 页签</td><td>两端同一 IA：桌面左轨 / 手机横屏左窄轨+抽屉 / 竖屏底栏</td><td>桌面新增左轨；手机横屏重排</td></tr>
+    <tr><td>触控</td><td>手机端控件尺寸不统一（刚修过三个对话框的裁切）</td><td>命中区 ≥48dp，抽屉内控件 40–44dp</td><td>与 <code>fitDialog</code> 口径合并</td></tr>
+    <tr><td>图标</td><td>无（按钮纯文字）</td><td>线性图标集 16 个，SVG</td><td><b>风险</b>：需 <code>Qt6::Svg</code>，Android 套件可能不带 → 备选：<code>QPainter</code> 路径绘制或内嵌 PNG</td></tr>
+  </table>
+
+  <h2>8 · 落地顺序（建议）</h2>
+  <div class="card">
+    <p><b>P1 令牌与主题</b>（不动布局）：新增令牌表 + QSS 生成，替换散落样式；两端立即统一观感。风险最低，先做这个。<br>
+    <b>P2 美术</b>：频谱描迹/网格/VFO 样式 + 瀑布色图 LUT + 应用图标/启动图。<br>
+    <b>P3 桌面三区布局</b>：左轨 + 右侧分组检查器 + 工作台收进面板页。<br>
+    <b>P4 手机横屏</b>：左窄轨 + 抽屉 + 触控尺寸；竖屏只调频谱占比。<br>
+    <b>P5 收尾</b>：面板/对话框统一走令牌（<code>fitDialog</code> 已有），全量截图回归 + K40 真机复验。</p>
+  </div>
+  <div class="note ok">这份是<b>方案稿</b>：没有改任何代码。你可以直接在这页上切换三套强调色看效果；告诉我选哪套强调色、P1–P5 先做哪几步（建议 P1+P2），我再动代码。</div>
+  <div class="note">两处需要你拍板的前提：① <b>工作台大按键从主界面移走</b>是否可接受（它们现在是桌面右侧一列彩色按钮）；② <b>指针式 S 表换成细条</b>是否可接受（它是目前最"硬件感"的部件）。</div>
+</div>
+
+<script>
+function setAcc(name,btn){document.documentElement.setAttribute('data-accent',name);document.querySelectorAll('.accents button').forEach(function(b){b.classList.remove('on')});if(btn)btn.classList.add('on');}
+// 支持 ?accent=amber 直接出对应配色的渲染图（给无头截图用）
+(function(){var q=new URLSearchParams(location.search);var a=q.get('accent');if(a){setAcc(a,null);var bs=document.querySelectorAll('.accents button');bs.forEach(function(b){b.classList.remove('on')});if(a==='amber')bs[1].classList.add('on');else if(a==='indigo')bs[2].classList.add('on');else bs[0].classList.add('on');}})();
+function fit(){document.querySelectorAll('.fit').forEach(function(el){var w=+el.dataset.w,h=+el.dataset.h;var p=el.parentElement.clientWidth-32;var s=Math.min(1,p/w);el.style.transform='scale('+s+')';el.style.height=(h*s)+'px';el.parentElement.style.height=(h*s+32)+'px';});}
+window.addEventListener('resize',fit);fit();
+</script>
+</body>
+</html>
