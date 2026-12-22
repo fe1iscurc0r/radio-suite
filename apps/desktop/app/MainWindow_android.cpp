@@ -16,6 +16,7 @@
 #include "ui_common/app_settings.h"
 
 #include <QButtonGroup>
+#include <QBoxLayout>
 #include <QComboBox>
 #include <QFont>
 #include <QFrame>
@@ -303,13 +304,17 @@ void MainWindow::buildAndroidUi() {
 }
 #endif
 
-QWidget* MainWindow::buildDeckWidget(QWidget* parent) {
+QWidget* MainWindow::buildDeckWidget(QWidget* parent, bool stacked) {
   // ---- 紧凑旋钮台：旋钮 + 步进档 + 升降频/手动输频 ----
   auto* deck = new QFrame(parent);
   deck->setObjectName("tuneDeck");
-  auto* deck_lay = new QHBoxLayout(deck);
+  // stacked：桌面右侧检查器只有 460px 宽，横排时 deck 最小宽度约 494px 撑得比
+  // 面板还宽（实测"直接输入"占位被省略、第三列按钮贴窗口边），所以改成上下叠。
+  QBoxLayout* deck_lay = stacked
+                             ? static_cast<QBoxLayout*>(new QVBoxLayout(deck))
+                             : static_cast<QBoxLayout*>(new QHBoxLayout(deck));
   deck_lay->setContentsMargins(10, 6, 10, 6);
-  deck_lay->setSpacing(12);
+  deck_lay->setSpacing(stacked ? 8 : 12);
 
   dial_ = new DialWidget(deck);
   dial_->setFixedSize(132, 132);

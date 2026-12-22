@@ -9,6 +9,7 @@
 #include "app/cw_keyer.h"
 #include "app/dtmf_dialog.h"
 #include "app/ft8_panel.h"
+#include "app/icons.h"
 #include "app/kanban_panel.h"
 #include "app/memory_channel.h"
 #include "app/meter_widgets.h"
@@ -34,9 +35,13 @@
 #include <QDialog>
 #include <QFont>
 #include <QFrame>
+#include <QGroupBox>
+#include <QGridLayout>
 #include <QHBoxLayout>
+#include <QLabel>
 #include <QListWidget>
 #include <QRegularExpression>
+#include <QScrollArea>
 #include <QStringList>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -48,6 +53,7 @@
 
 #include <string>
 #include <utility>
+#include <cstdio>
 
 #ifdef RADIO_SUITE_HAVE_LOGBOOK
 #include "app/wsjtx_client.h"
@@ -93,39 +99,63 @@ void MainWindow::buildDesktopUi() {
   top->addWidget(conn_btn);
   root->addLayout(top, 0);
 
-  // ---- 主体：左主列（仪表/调谐/功能/瀑布/日志） + 右竖大按键列 ----
+  // ---- 主体三区（SDR++ 口径）：左=模块列｜中=仪表+瀑布+频段｜右=检查器 ----
   auto* body = new QHBoxLayout();
-  auto* main_col = new QVBoxLayout();
+  body->setSpacing(8);
 
-  // 仪表 + 调谐同排：S 表靠左、旋钮居中、Po/SWR 缩到右侧
-  auto* console_row = new QHBoxLayout();
-  console_row->setSpacing(10);
-  createMeters(central);
-  console_row->addWidget(smeter_, 0, Qt::AlignVCenter);
-  console_row->addWidget(buildDeckWidget(central), 1);
-  console_row->addWidget(poswr_, 0, Qt::AlignVCenter);
-  main_col->addLayout(console_row);
-  main_col->addLayout(buildBandsRow(central));
-  main_col->addLayout(buildVfoRow(central));
-
-  // 制式/中继一行 + 功能开关一行
-  auto* func_block = new QVBoxLayout();
-  func_block->setSpacing(8);
-  func_block->addLayout(buildModeRow(central));
+  // 左：模块列。原来这 15 个入口是右列 130x64 的彩色大按键，图标挂上去会把
+  // "信号工作台"折成三行（桌面截图实测）；改成 190px 单列行（图标 + 名称）后
+  // 图标有地方放，扫读也比在一片色块里找更快。
+  auto* rail = new QWidget(central);
+  rail->setObjectName("moduleRail");
+  auto* rail_lay = new QVBoxLayout(rail);
+  rail_lay->setContentsMargins(0, 0, 0, 0);
+  rail_lay->setSpacing(6);
+  auto* rail_title = new QLabel("模块", rail);
+  rail_title->setStyleSheet(radio::app::theme::qssTextColor(radio::app::theme::faint()));
+  rail_lay->addWidget(rail_title);
   {
-    auto* funcs = new QHBoxLayout();
-    funcs->setSpacing(6);
-    funcs->addLayout(buildTogglesRow(central));
-    funcs->addSpacing(12);
-    funcs->addLayout(buildRitRow(central));
-    funcs->addSpacing(12);
-    funcs->addLayout(buildMemRow(central));
-    funcs->addSpacing(12);
-    funcs->addLayout(buildAudioRow(central));
-    funcs->addStretch(1);
-    func_block->addLayout(funcs);
+    // 顺序必须与 buildBigButtons() 的返回顺序一致
+    static const char* kModuleIcons[] = {"aprs",   "scan",   "signal", "satellite",
+                                         "wsjtx",  "ft8",    "kanban", "sstv",
+                                         "dtmf",   "voice",  "cw",     "settings",
+                                         "memory", "selfcheck", "engine"};
+    const auto big = buildBigButtons(central);
+    for (size_t i = 0; i < big.size(); ++i) {
+      auto* b = big[i];
+      if (!b) continue;
+      b->setMaximumWidth(190);
+      b->setMinimumHeight(52);
+      QFont bf = b->font();
+      bf.setPointSize(11);
+      b->setFont(bf);
+      if (i < sizeof(kModuleIcons) / sizeof(kModuleIcons[0])) {
+        b->setIcon(radio::app::icons::icon(kModuleIcons[i],
+                                           radio::app::theme::text(), 18));
+        b->setIconSize(QSize(18, 18));
+      }
+      rail_lay->addWidget(b);
+    }
   }
-  main_col->addLayout(func_block);
+  rail_lay->addStretch(1);
+  auto* rail_scroll = new QScrollArea(central);
+  rail_scroll->setWidgetResizable(true);
+  rail_scroll->setFrameShape(QFrame::NoFrame);
+  rail_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  rail_scroll->setWidget(rail);
+  rail_scroll->setFixedWidth(170);
+  body->addWidget(rail_scroll);
+
+  // 中：仪表条（S 表 + Po/SWR），瀑布随后成为主角
+  auto* center = new QVBoxLayout();
+  center->setSpacing(8);
+  auto* meters_row = new QHBoxLayout();
+  meters_row->setSpacing(10);
+  createMeters(central);
+  meters_row->addWidget(smeter_, 0, Qt::AlignVCenter);
+  meters_row->addStretch(1);
+  meters_row->addWidget(poswr_, 0, Qt::AlignVCenter);
+  center->addLayout(meters_row);
 
   waterfall_ = new WaterfallWidget(central);
   waterfall_->setSampleRate(48000.0);
@@ -141,7 +171,28 @@ void MainWindow::buildDesktopUi() {
   }
   waterfall_->setMinimumHeight(260);
   waterfall_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-  main_col->addWidget(waterfall_, 1);
+  center->addWidget(waterfall_, 1);
+  {
+    // 频段快捷条贴频谱下缘（GQRX 书签条口径）。原来 13 个按钮横排，最小宽度
+    // 约 780px，会把右侧检查器挤出窗口（实测"直接输入 / AM / WFM"被裁）；
+    // 这里取出行内控件按 7 列换行，最小宽度降到约 420px。
+    auto* bands_box = new QWidget(central);
+    auto* bands_grid = new QGridLayout(bands_box);
+    bands_grid->setContentsMargins(0, 0, 0, 0);
+    bands_grid->setSpacing(6);
+    auto* bands_row = buildBandsRow(central);
+    int bc = 0;
+    while (auto* it = bands_row->takeAt(0)) {
+      if (auto* w = it->widget()) {
+        bands_grid->addWidget(w, bc / 7, bc % 7);
+        ++bc;
+      }
+      delete it;
+    }
+    delete bands_row;
+    center->addWidget(bands_box);
+  }
+  body->addLayout(center, 1);
 
 #ifdef RADIO_SUITE_HAVE_LOGBOOK
   if (hamlog_.available()) {
@@ -167,23 +218,76 @@ void MainWindow::buildDesktopUi() {
       wb->show();
     });
     qso_row->addWidget(wb_btn);
-    main_col->addLayout(qso_row);
+    center->addLayout(qso_row);
   }
 #endif
-  body->addLayout(main_col, 1);
 
-  // ---- 右竖大按键列（显眼件：APRS / SSTV / 日志）----
-  auto* side = new QVBoxLayout();
-
-  for (auto* b : buildBigButtons(central)) side->addWidget(b);
+  // 右：检查器。原来这些控件行横贯主列，把频谱压成一条；按 SDR++ 的做法收进
+  // 右侧分组面板，主列只留"仪表 + 瀑布 + 频段"。
+  auto* insp = new QWidget(central);
+  auto* insp_lay = new QVBoxLayout(insp);
+  insp_lay->setContentsMargins(0, 0, 0, 0);
+  insp_lay->setSpacing(10);
+  auto add_group = [insp, insp_lay](const char* title) {
+    auto* g = new QGroupBox(title, insp);
+    auto* v = new QVBoxLayout(g);
+    v->setContentsMargins(10, 6, 10, 10);
+    v->setSpacing(8);
+    insp_lay->addWidget(g);
+    return g;
+  };
+  {
+    auto* g = add_group("调谐");
+    auto* v = static_cast<QVBoxLayout*>(g->layout());
+    v->addWidget(buildDeckWidget(g, /*stacked=*/true));
+    v->addLayout(buildVfoRow(g));
+  }
+  {
+    // 这些"行"构造器是按主列全宽设计的，直接塞进检查器会被裁（实测 WFM、
+    // NOTCH、"直接输入"都出屏）。这里把行里的控件取出来按列数换行摆成网格。
+    auto* g = new QGroupBox("制式与开关", insp);
+    auto* grid = new QGridLayout(g);
+    grid->setContentsMargins(10, 6, 10, 10);
+    grid->setSpacing(6);
+    insp_lay->addWidget(g);
+    int r = 0;
+    auto flow = [&grid, &r](QHBoxLayout* row, int cols) {
+      int c = 0;
+      while (auto* it = row->takeAt(0)) {
+        if (auto* w = it->widget()) {
+          grid->addWidget(w, r + c / cols, c % cols);
+          ++c;
+        }
+        delete it;
+      }
+      delete row;  // 行布局本身是构造器 new 出来的，取空后要释放
+      r += (c + cols - 1) / cols;
+    };
+    flow(buildModeRow(g), 3);
+    flow(buildTogglesRow(g), 4);
+    flow(buildRitRow(g), 3);
+    flow(buildMemRow(g), 3);
+    flow(buildAudioRow(g), 2);
+  }
 #ifdef RADIO_SUITE_HAVE_LOGBOOK
   if (hamlog_.available()) {
-    createQsoWidgets(central, [side](QWidget* w) { side->addWidget(w); });
+    auto* g = add_group("QSO");
+    auto* v = static_cast<QVBoxLayout*>(g->layout());
+    createQsoWidgets(g, [v](QWidget* w) { v->addWidget(w); });
     wireHamlogPanels();
   }
 #endif
-  side->addStretch(1);
-  body->addLayout(side);
+  insp_lay->addStretch(1);
+  auto* insp_scroll = new QScrollArea(central);
+  insp_scroll->setWidgetResizable(true);
+  insp_scroll->setFrameShape(QFrame::NoFrame);
+  insp_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  insp_scroll->setWidget(insp);
+  // 600：检查器内容（调谐组含 deck + VFO 行）的 minimumSizeHint 实测 583px，
+  // 而水平滚动是刻意关掉的（避免手指/鼠标横向漂移），面板必须比内容宽，
+  // 否则整列按钮被裁——这个宽度是量出来的，不是猜的。
+  insp_scroll->setFixedWidth(600);
+  body->addWidget(insp_scroll);
   root->addLayout(body, 1);
 
   status_label_ = new QLabel(radio::app::linkStatusText(link_), central);
@@ -218,8 +322,26 @@ void MainWindow::buildDesktopUi() {
   root->addLayout(status_row);
 
   setCentralWidget(central);
-  setMinimumSize(1180, 860);
+  // 三区最小宽度实测约 1260（模块列 170 + 中列 ≥470 + 检查器 600 + 间距），
+  // 窗口最小值必须容得下它，否则 Qt 按最小宽度排版、右侧整片被裁
+  setMinimumSize(1300, 860);
   setWindowTitle("radio-suite — IC-705 控制台");
+  // 布局诊断：设 RADIO_SUITE_LAYOUT_DEBUG=1 时把各层最小宽度打到 stderr。
+  // 用运行时开关而不是编译宏——排查"右侧被裁"这类问题不该要求重配构建目录。
+  if (qEnvironmentVariableIsSet("RADIO_SUITE_LAYOUT_DEBUG")) {
+    const QSize m = central->layout()->minimumSize();
+    fprintf(stderr, "[layout] central min = %dx%d\n", m.width(), m.height());
+    for (auto* child : central->findChildren<QWidget*>()) {
+      if (child->isWindow() || !child->parentWidget()) continue;
+      const QSize cm = child->minimumSizeHint();
+      if (cm.width() > 260)
+        fprintf(stderr, "  wide: %s (%s) minHint=%dx%d geom=%dx%d\n",
+                child->metaObject()->className(),
+                child->objectName().toUtf8().constData(), cm.width(), cm.height(),
+                child->width(), child->height());
+    }
+    fflush(stderr);
+  }
 }
 
 void MainWindow::createPanels() {
