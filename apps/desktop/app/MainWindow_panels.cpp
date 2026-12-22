@@ -694,8 +694,10 @@ std::vector<QPushButton*> MainWindow::buildBigButtons(QWidget* parent) {
   for (size_t i = 0; i < out.size() && i < sizeof(kModuleIcons) / sizeof(kModuleIcons[0]); ++i) {
     if (!out[i]) continue;
     out[i]->setIcon(radio::app::icons::icon(kModuleIcons[i],
-                                            radio::app::theme::text(), 26));
-    out[i]->setIconSize(QSize(26, 26));
+                                            radio::app::theme::text(), 20));
+    // 20px：图标再大就会把两行中文挤成三行，行高整体上抬，
+    // 真机横屏（376dp）下最后一行会被顶出可视区（实测过 26px 的情况）
+    out[i]->setIconSize(QSize(20, 20));
   }
   return out;
 }
