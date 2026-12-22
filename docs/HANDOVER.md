@@ -903,8 +903,10 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
      `http://:8490` 这种难查 URL）。
   4. 顺带核实并**纠正了我自己的一个误报**：`sat_big_btn_`（L532）创建+connect 却
      从不进 `return`/布局，我最初判为"卫星入口在手机上不可达"——**错**，卫星有独立
-     页签（`pages_` 第 6 页）可达；它是死代码残留而非入口缺失。本轮不夹带无关清理，
-      记为挂账（未 show 的隐藏子 widget，无害）。
+     页签（`pages_` 第 6 页）可达；它是死代码残留而非入口缺失。
+      ~~记为挂账（未 show 的隐藏子 widget，无害）~~ → **后来真机实测证伪，见下条**：
+      `makeBigButton` 设了 minimumSize 130×64，未进布局的子 widget 不是 0×0 隐藏，
+      而是落在 (0,0) 有实际尺寸，**真机上直接盖住面板网格第 1 列前两行**。
    5. 本轮我自己另外犯的**两个操作错**（都靠"动手后回看证据"才抓住，别重复）：
       - **注释里写死没核实的构建参数**：我先在 `tests/CMakeLists.txt` 断言"Android 是
         `BUILD_GUI=OFF`，`radio_ui_tests` 不进 Android 树"，实际脚本里是
@@ -924,6 +926,30 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
   **仍未验**：手机真机上这些入口的可见性/可点性（Gate C 要求 dumpsys 实测，需你装 APK）；
   Android 若要真用 sidecar 通路，得给 aqt 6.7.3 套件补装 `qtwebsockets` 模块
   （一次性环境动作，未擅自执行，见挂账）。
+- **✅ 真机实测（2026-12-22，Redmi K40 `M2012K11AC`/Android 13/1080×2400@440dpi，横屏 843×376dp，main=cef213c）**：
+  用本机 aqt 6.7.3 + NDK 现编 APK（debug 签名，`adb install -r` 覆盖，数据保留）装机跑通了
+  CN1–CN4，**并借真机抓出 3 个缺陷、当场修掉**：
+  1. **`sat_big_btn_` 悬浮遮挡**（证伪我上轮"无害"的判断）：它从未进 `buildBigButtons()`
+     返回列表 → 作为面板页子 widget 落在 (0,0)、尺寸 130×64 → 真机截图实拍它**压在网格
+     第 1 列前两行上**。修：加进 `out` 列表（现在第 2 行第 1 列）。教训：未进布局的子 widget
+     不是无害死代码，`setMinimumHeight` 会让它有真实尺寸。
+  2. **`ScannerWorkbench` / `SignalWorkbench` / `SidecarDialog` 漏接 `fitDialog`**：
+     全仓 14 个对话框都走 `touch::fitDialog(this)`，就这三个没走 → 手机上无滚动容器、
+     无「关闭」按钮、内容按原尺寸画到屏外。修：三个构造函数末尾各补一句。
+  3. **`ScannerWorkbench` 顶部行太宽**：`source_row` 一行 8 个控件，最小宽度超过 873dp，
+     而 `fitDialog` 防手指漂移把水平滚动钉 0 → 整页右裁。修：把「自动跳频 + 驻留」拆到
+     第二行 `hop_row`；拆分后像素裁图核对「间隔」spinbox 箭头与边框完整。
+  实测结论：CN1 ✅（15 个按钮位 3×5 完整可见、末行没被页签吃）、CN2 ✅（修后全屏+拖动滚动
+  +结果表表头可达+右下关闭可点并回到面板页）、CN3 ✅（星座图+读数：锁定 LOCK/质量 93.3/
+  SNR 29.6dB/频偏 1000.1Hz/EVM 3.3%/相位误差 RMS 1.4°）、CN4 ✅（无 websockets 套件里
+  **没有**「引擎/sidecar」按钮）、看板面板在手机上也能开（标题 PSDR fork 进度 + 备忘录区）。
+  CN5 ⏸ 未验（要补装 qtwebsockets）。**手机端调试要点**：设备是横屏 2400×1080（图宽高=
+  2400×1080，别按竖屏算）；Qt 自绘 `uiautomator` 拿不到控件树 → `adb exec-out screencap -p`
+  + 看图/像素包围盒定位；手指拖动要**从标签等非交互区起手**（从文本框/表格起手会被吃掉拖动）；
+  桌面 ctest 带 `QT_QPA_PLATFORM=offscreen` + `QT_PLUGIN_PATH=D:\Qt\...\plugins`
+  （`build/tests/platforms/` 里 windeployqt 只拷了 qwindows.dll，会遮蔽 Qt 安装目录的插件集 →
+  「no Qt platform plugin could be initialized」弹窗）。详细记录见 `android-真机验收清单.md` 的 C-real 节。
+  本地回归：桌面全量构建 0 error、ctest **372/372**（含看板 5 例）。
 - **CI 挂死教训（#97）**：新增地图用例触发真实 OSM 瓦片请求，把 Windows 的 Test 步骤
   挂死 55 分钟（同仓其它 run 正常，故不是 runner 抖动）。正解是用本仓既有
   `RADIO_SUITE_APRS_TILES=off` kill switch；**测试一律不许碰外网**。

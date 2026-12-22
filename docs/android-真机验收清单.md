@@ -854,6 +854,44 @@ PC 侧 `192.168.137.1`。上面 §2b.1 里「`wlan0: NO-CARRIER`，没连 AP」�
 > 不是在本机 spawn Python——`spawnLocalRadioPlane()` 在这套运行时上本就无意义。
 > 若 CN5 验出 attach 通路可用，再把「本机起停」相关文案按平台裁掉。
 
+### C-real — 2026-12-22 真机实测（Redmi K40 `M2012K11AC` / Android 13 / 1080×2400@440dpi，横屏 843×376dp，main=cef213c）
+
+装的是 main（含 `feat/android-parity` 的手机端改进 + 看板）现编的 APK（debug 签名覆盖装，数据保留）。
+**跑了 CN1–CN4，验出 3 个真缺陷并修掉**：
+
+| # | 结果 | 实测记录 |
+|---|---|---|
+| CN1 | ✅ 过 | 面板页在 843×376dp 下 15 个按钮位（3 列×5 行）**完整可见**，最后一行没被底部页签吃掉（`wrapScroll` 生效） |
+| CN2 | ✅ 过（修后） | 修复前：右侧 spinbox 箭头与彩色按钮被屏右裁、底部结果表只剩表头、无关闭按钮。修复后：全屏、可手指拖动滚动（在标签处起手才滚得动，见下）、滚到**结果表表头**（信道/中心 MHz/带宽 kHz/功率 dB/SNR dB/峰值偏移 kHz）都在、右下「关闭」可点且真的回到面板页 |
+| CN3 | ✅ 过 | 信号工作台全屏弹出、无右裁；滑动后看到星座图 + 读数（锁定 LOCK / 质量分 93.3 / SNR 29.6 dB / 频偏 1000.1 Hz / EVM 3.3% / 相位误差 RMS 1.4°）；右下「关闭」在 |
+| CN4 | ✅ 过 | 面板里**没有**「引擎 / sidecar」按钮（无 websockets 套件 → 宏未定义 → 入口不出现） |
+| CN5 | ⏸ 未验 | 需给 aqt 6.7.3 android 套件补装 `qtwebsockets` 模块（环境动作，未做） |
+| — | ✅ 顺带 | 看板面板（本轮刚合进来的）在手机上能开：标题「PSDR fork 进度」+ 备忘录区 + 刷新/删除已勾选/添加 + 右上「关闭 X」，无崩溃 |
+
+**真机验出并已修的三个缺陷**（修复都在本轮分支）：
+
+1. **`sat_big_btn_` 悬浮遮挡**（最严重）：卫星跟踪按钮只创建+接线、从未进 `buildBigButtons()` 的返回列表 →
+   它作为面板页的子 widget 落在 `(0,0)`（`makeBigButton` 设了 minimumSize 130×64 所以有实际尺寸），
+   **盖住网格第 1 列前两行**（截图实拍：APRS/扫描台的位置被一个深绿「卫星 跟踪」压着）。
+   修法：加进 `out` 列表，现为第 2 行第 1 列。教训：未进布局的 QWidget 子对象不是「无害死代码」。
+2. **`ScannerWorkbench` / `SignalWorkbench` / `SidecarDialog` 没接 `fitDialog`**：
+   全仓 14 个对话框都调了 `radio::app::touch::fitDialog(this)`，唯独这三个漏了 → 手机上不套滚动容器、
+   无「关闭」按钮、且按 dialog 原尺寸画到屏外。修法：三个构造函数末尾各补一句（include `app/touch_dialog.h`）。
+3. **`ScannerWorkbench` 顶部一行的最小宽度超过手机横屏**：`source_row` 一行 8 个控件
+   （源下拉 + 连续扫描 + 间隔 + 自动跳频 + 驻留），`fitDialog` 为防手指横向漂移把水平滚动钉死为 0，
+   于是整页右侧被裁。修法：把「自动跳频 + 驻留」拆到第二行 `hop_row`。拆分后逐像素裁图核对：
+   「间隔」spinbox 箭头与边框完整、无出屏。
+
+**手机端调试要点（给下一次）**：
+- 设备**横屏**时截图是 2400×1080，可用区 843×376dp——所有「手机能不能放下」的判断按横屏算。
+- Qt for Android 是自绘，`uiautomator dump` 拿不到控件树，只能靠 `adb exec-out screencap -p` + 看图；
+  定位按钮可以扫像素颜色包围盒（例：扫描台按钮 QColor(0x0d,0x47,0xa1) 找到中心 (1239,255)）。
+- 手指拖动滚动要**从标签等非交互区域起手**（从 QPlainTextEdit / 表格上起手会被它自己吃掉拖动）。
+- 对话框是整屏 sheet，返回键也能关；但验收以应用内「关闭」按钮为准。
+- 桌面 ctest 要带 `QT_QPA_PLATFORM=offscreen` + `QT_PLUGIN_PATH=D:\Qt\6.8.3\msvc2022_64\plugins`：
+  `build\tests\platforms\` 里 windeployqt 只拷了 qwindows.dll，没有 qoffscreen.dll，会遮蔽 Qt 安装目录的插件集
+  （症状就是截图里那个「no Qt platform plugin could be initialized」弹窗）。
+
 ---
 
 ## 4. Gate D — 持久化（Android 上是重灾区）
