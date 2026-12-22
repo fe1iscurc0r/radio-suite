@@ -1,5 +1,4 @@
 #include "app/MainWindow.h"
-#include "app/icons.h"
 #include "app/theme.h"
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // radio-suite · app/MainWindow_panels.cpp — MainWindow 桌面 UI 构建域（同一类的第二实现文件）：
@@ -512,7 +511,9 @@ std::vector<QPushButton*> MainWindow::buildBigButtons(QWidget* parent) {
   // 扫描/信号工作台原来只有桌面状态栏入口，而手机端**没有状态栏**——
   // `buildAndroidUi()` 又整体在 `#ifdef Q_OS_ANDROID` 内，于是这两个工作台
   // 在手机上根本进不去。入口落在共享的 buildBigButtons 里，两端一起补齐。
-  auto* scan_big_btn_ = makeBigButton(parent, "扫描\n台", QColor(0x0d, 0x47, 0xa1));
+  // 标签断行要落在词界上：原来写的是 "扫描\n台"，真机上渲染成"扫描 / 台"，
+  // 一个字孤零零一行很难看（这不是主题或图标造成的，是源码里的字面量）
+  auto* scan_big_btn_ = makeBigButton(parent, "信道\n扫描", QColor(0x0d, 0x47, 0xa1));
   scan_big_btn_->setObjectName(QStringLiteral("bigScan"));
   scan_big_btn_->setToolTip("IQ 文件预置信道扫描：占用/SNR/频偏");
   connect(scan_big_btn_, &QPushButton::clicked, this, [this] {
@@ -684,21 +685,11 @@ std::vector<QPushButton*> MainWindow::buildBigButtons(QWidget* parent) {
 #ifdef RADIO_SUITE_HAVE_SIDECAR_WS
   out.push_back(engine_big_btn_);  // 无 qtwebsockets 的套件里没有这个入口
 #endif
-  // 模块图标（美术 P2）：图标在上、文字在下，**文字保持不变**——
-  // 无障碍朗读与现有 UI 不变量检查都依赖按钮文字。
-  // 顺序必须与上面 out 的构造顺序一致。
-  static const char* kModuleIcons[] = {"aprs",   "scan",    "signal",    "satellite",
-                                       "wsjtx",  "ft8",     "kanban",    "sstv",
-                                       "dtmf",   "voice",   "cw",        "settings",
-                                       "memory", "selfcheck", "engine"};
-  for (size_t i = 0; i < out.size() && i < sizeof(kModuleIcons) / sizeof(kModuleIcons[0]); ++i) {
-    if (!out[i]) continue;
-    out[i]->setIcon(radio::app::icons::icon(kModuleIcons[i],
-                                            radio::app::theme::text(), 20));
-    // 20px：图标再大就会把两行中文挤成三行，行高整体上抬，
-    // 真机横屏（376dp）下最后一行会被顶出可视区（实测过 26px 的情况）
-    out[i]->setIconSize(QSize(20, 20));
-  }
+  // 这里**故意不给大按键挂图标**（图标集在 app/icons.h，已接好且两端可用）：
+  // 桌面右侧列宽只有 130~150px，加 20px 图标后"信号工作台"被折成三行
+  // （"信号/工作/台"，桌面截图实测），手机三列够宽不受影响——同一份代码不能
+  // 按平台分叉做妆点。等 P3 把这批入口换成"图标 + 名称 + 说明"的模块列表行
+  // （横向有整行空间）时再接上，那时不会有折行问题。
   return out;
 }
 

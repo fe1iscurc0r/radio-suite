@@ -14,11 +14,14 @@
 #pragma once
 
 #include <QColor>
+#include <QGuiApplication>
 #include <QHash>
 #include <QIcon>
 #include <QPainter>
 #include <QPixmap>
+#include <QScreen>
 #include <QString>
+#include <QtGlobal>
 
 #ifdef RADIO_SUITE_HAVE_SVG
 #include <QByteArray>
@@ -103,21 +106,33 @@ inline QString svgSource(const char* name) {
 }
 
 // 渲染并缓存。tint 传主题里的语义色（如 theme::text() / theme::dim()）。
-inline QIcon icon(const char* name, const QColor& tint, int px = 26) {
+// px 是**逻辑像素**：真机 dpr=2.75 时若直接画 px 张物理像素，Qt 会把它放大到
+// px*dpr，结果既糊又占掉文字宽度（实测 20 逻辑 px 被画成 20 物理 px 后放大到
+// 约 55 物理 px，"扫描台"因此折成"扫描/台"）。所以按 dpr 画够像素并告知 pixmap。
+inline QIcon icon(const char* name, const QColor& tint, int px = 22) {
 #ifdef RADIO_SUITE_HAVE_SVG
   static QHash<QString, QIcon> cache;
+  const qreal dpr = QGuiApplication::primaryScreen()
+                        ? QGuiApplication::primaryScreen()->devicePixelRatio()
+                        : 1.0;
+  const int phys = qMax(1, static_cast<int>(px * dpr + 0.5));
   const QString key = QString::fromLatin1(name) + QLatin1Char('|') + tint.name() +
-                      QLatin1Char('|') + QString::number(px);
+                      QLatin1Char('|') + QString::number(px) + QLatin1Char('@') +
+                      QString::number(dpr, 'f', 2);
   const auto hit = cache.constFind(key);
   if (hit != cache.constEnd()) return hit.value();
 
   QString svg = svgSource(name);
   svg.replace(QStringLiteral("@C@"), tint.name(QColor::HexRgb));
   QSvgRenderer renderer(svg.toUtf8());
-  QPixmap pm(px, px);
+  QPixmap pm(phys, phys);
   pm.fill(Qt::transparent);
+  // 设了 DPR 后 QPainter 的坐标已经是**逻辑坐标**（0..px），
+  // 再手动 scale(dpr) 会把图形画到可视区外——真机表现为图标直接消失。
+  pm.setDevicePixelRatio(dpr);
   QPainter p(&pm);
-  if (renderer.isValid()) renderer.render(&p);
+  p.setRenderHint(QPainter::Antialiasing, true);
+  if (renderer.isValid()) renderer.render(&p, QRectF(0, 0, px, px));
   p.end();
   QIcon out(pm);
   cache.insert(key, out);
