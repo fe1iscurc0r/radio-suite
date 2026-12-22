@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "app/touch_dialog.h"
 
+#include "app/theme.h"
+
 #include <QAbstractItemView>
 #include <QAbstractSpinBox>
 #include <QCheckBox>
@@ -26,9 +28,9 @@
 
 namespace radio::app::touch {
 
-namespace {
-
-// 桌面默认保持原样；离屏回归/桌面调试用该环境变量显式打开，手机上是恒开
+// 桌面默认保持原样；离屏回归/桌面调试用该环境变量显式打开，手机上是恒开。
+// 已提到头文件公开：theme 的尺度（控件高/字号/滚动条粗细）必须和 fitDialog
+// 用同一个判据，否则会出现"对话框按手机适配、全局样式按桌面算"的错配。
 bool touchEnabled() {
 #ifdef Q_OS_ANDROID
   return true;
@@ -36,6 +38,8 @@ bool touchEnabled() {
   return qEnvironmentVariableIsSet("RADIO_SUITE_TOUCH_FIT");
 #endif
 }
+
+namespace {
 
 // 手机上没有鼠标，按钮/输入控件触不到 44dp 就是误触/点不中
 void bumpHeight(QWidget* root, int min_h) {
@@ -300,7 +304,8 @@ QWidget* addCloseBar(QWidget* panel, const QString& title) {
   lay->setContentsMargins(6, 2, 6, 2);
   lay->setSpacing(8);
   auto* label = new QLabel(title, bar);
-  label->setStyleSheet("color: #cfd6e0; font-size: 11pt;");
+    label->setStyleSheet(QString("color: %1; font-size: 11pt;")
+                             .arg(radio::app::theme::qss(radio::app::theme::text())));
   lay->addWidget(label, 1);
   auto* close = new QPushButton("关闭 ✕", bar);
   close->setMinimumSize(96, 44);

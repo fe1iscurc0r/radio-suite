@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "app/MainWindow.h"
+#include "app/theme.h"
 
 // radio-suite · app/MainWindow.cpp — 主窗口核心域：构造/关闭/主题/回读刷新/合成谱工作台。
 // 同一类的其余实现按域拆分：桌面 UI 构建 → MainWindow_panels.cpp，
@@ -276,26 +277,12 @@ void MainWindow::buildUi() {
 }
 
 void MainWindow::applyTheme() {
-  // 全局配色：原厂 Icom 遥控视觉语言（深灰炭黑 + 琥珀强调 + 激活背光）
-  setStyleSheet(
-      "QWidget { background: #1c1f24; color: #d8dde4; font-size: 10pt; }"
-      "QLineEdit, QComboBox { background: #0d0f13; border: 1px solid #3a414c;"
-      " border-radius: 5px; color: #ffb300; padding: 4px 8px; min-height: 20px; }"
-      "QPushButton { background: #2b3038; border: 1px solid #444c58;"
-      " border-radius: 6px; color: #cfd6df; padding: 6px 10px; min-height: 20px; }"
-      "QPushButton:hover { background: #343b45; border-color: #5b6574; }"
-      "QPushButton:pressed { background: #3d4652; }"
-      "QPushButton:checked { background: #ffb300; color: #1a1a1a;"
-      " font-weight: bold; border-color: #ffd54f; }"  // 原厂"指示灯点亮"背光态
-      "QGroupBox { border: 1px solid #333a44; border-radius: 8px;"
-      " margin-top: 10px; padding-top: 6px; }"
-      "QGroupBox::title { subcontrol-origin: margin; left: 10px;"
-      " color: #ffb300; padding: 0 4px; }"
-      "QListWidget { background: #14171c; border: 1px solid #333a44; }"
-      "QLabel { color: #aeb6c0; }"
-      "QToolTip { background: #0d0f13; color: #ffb300; }"
-      "QFrame#tuneDeck { background: #15181d; border: 1px solid #333a44;"
-      " border-radius: 10px; }");
+  // 全局配色唯一来源：app/theme.h（SDR++/GQRX 风格令牌，强调色=青）。
+  // 以前这里是手写的 15 行 QSS，且同一个"选中态琥珀"在 MainWindow_panels.cpp、
+  // mode_buttons.cpp 里各写一遍——改一次色要全仓 grep，故收进令牌表生成。
+  // 先置触摸尺度，styleSheet() 里的控件高/字号/滚动条粗细都看它。
+  radio::app::theme::setCompact(radio::app::touch::touchEnabled());
+  setStyleSheet(radio::app::theme::styleSheet());
 }
 
 void MainWindow::syncTogglesFromState(const radio::core::RadioState& s) {
@@ -383,14 +370,18 @@ void MainWindow::refreshPtt() {
   switch (session_.gate().phase()) {
     case PttPhase::Rx:
       ptt_btn_->setText("PTT（RX）");
-      ptt_btn_->setStyleSheet("QPushButton { background: #2e7d32; color: white; }");
+      ptt_btn_->setStyleSheet(QString("QPushButton { background: %1; color: %2; }")
+          .arg(radio::app::theme::qss(radio::app::theme::rx()),
+               radio::app::theme::qss(radio::app::theme::accentInk())));
       break;
     case PttPhase::ConfirmPending: {
       // 剩余 = 死限 - 当前（死限是绝对毫秒，别再直接除 1000 当秒数）
       qint64 left_s = (static_cast<qint64>(session_.gate().confirmDeadlineMs()) - now) / 1000;
       if (left_s < 0) left_s = 0;
       ptt_btn_->setText(QString("确认发射？（%1s 内再按）").arg(left_s));
-      ptt_btn_->setStyleSheet("QPushButton { background: #f9a825; color: black; }");
+      ptt_btn_->setStyleSheet(QString("QPushButton { background: %1; color: %2; }")
+          .arg(radio::app::theme::qss(radio::app::theme::warn()),
+               radio::app::theme::qss(radio::app::theme::accentInk())));
       break;
     }
     case PttPhase::Tx: {
@@ -401,7 +392,9 @@ void MainWindow::refreshPtt() {
           QString("TX %1:%2（点击回 RX）")
               .arg(left_s / 60, 2, 10, QChar('0'))
               .arg(left_s % 60, 2, 10, QChar('0')));
-      ptt_btn_->setStyleSheet("QPushButton { background: #c62828; color: white; }");
+      ptt_btn_->setStyleSheet(QString("QPushButton { background: %1; color: %2; }")
+          .arg(radio::app::theme::qss(radio::app::theme::tx()),
+               radio::app::theme::qss(radio::app::theme::txInk())));
       break;
     }
   }
@@ -410,7 +403,10 @@ void MainWindow::refreshPtt() {
 void MainWindow::flashStatus(const QString& text, bool warn) {
   status_label_->setText(text);
   status_label_->setStyleSheet(
-      warn ? "color: #ff5252; font-weight: bold;" : "color: #69f0ae;");
+      warn ? QString("color: %1; font-weight: bold;")
+                 .arg(radio::app::theme::qss(radio::app::theme::tx()))
+           : QString("color: %1;")
+                 .arg(radio::app::theme::qss(radio::app::theme::rx())));
   status_timer_.start(3000);
 }
 

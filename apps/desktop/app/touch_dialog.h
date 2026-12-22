@@ -9,6 +9,11 @@ class QWidget;
 
 namespace radio::app::touch {
 
+// 是否按触摸端处理：Android 恒真，桌面靠 RADIO_SUITE_TOUCH_FIT 显式打开
+// （离屏回归/桌面调试用）。theme::setCompact 与 fitDialog 共用这一个判据，
+// 不许在别处再写一份 #ifdef Q_OS_ANDROID——两端口径必须一致。
+bool touchEnabled();
+
 // 安卓：内容装进滚动区、底部钉一条「关闭」、窗口压进屏幕可用区域。
 // 其它平台空操作，桌面窗口管理器照旧给标题栏和 X。
 void fitDialog(QDialog* dlg);
