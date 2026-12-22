@@ -108,7 +108,8 @@ class MainWindow : public QMainWindow, public std::enable_shared_from_this<MainW
 #endif
   // ---- 共用控件构造：桌面与手机只是排法不同，控件本身只建一次 ----
   QWidget* buildLcdBand(QWidget* parent, bool compact);
-  QWidget* buildDeckWidget(QWidget* parent);       // 旋钮 + 步进档 + 升降频/手输
+  // stacked=true 时旋钮与按钮列上下排（桌面右侧检查器窄，横排最小宽度约 494px 会撑不下）
+  QWidget* buildDeckWidget(QWidget* parent, bool stacked = false);  // 旋钮 + 步进档 + 升降频/手输
   QHBoxLayout* buildBandsRow(QWidget* parent);     // 频段快捷 + 广播预置
   QHBoxLayout* buildVfoRow(QWidget* parent);       // SUB 带 + A/B 选择
   QHBoxLayout* buildModeRow(QWidget* parent);      // 制式组 + 中继频差/入口
