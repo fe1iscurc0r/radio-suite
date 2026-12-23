@@ -195,31 +195,9 @@ void MainWindow::buildDesktopUi() {
   body->addLayout(center, 1);
 
 #ifdef RADIO_SUITE_HAVE_LOGBOOK
-  if (hamlog_.available()) {
-    // 最近 QSO 与工作台入口同排，避免再吃掉一条频谱高度
-    auto* qso_row = new QHBoxLayout();
-    qso_row->setSpacing(6);
-    qso_list_ = new QListWidget(central);
-    qso_list_->setMaximumHeight(84);
-    qso_row->addWidget(qso_list_, 1);
-    refreshQsoList();
-
-    auto* wb_btn = new QPushButton("HamLog\n工作台…", central);
-    wb_btn->setMinimumWidth(108);
-    wb_btn->setToolTip("C++ 重构的全表浏览/搜索/统计/ADIF 窗口（同一 Log.db）");
-    connect(wb_btn, &QPushButton::clicked, this, [this] {
-      auto* wb = new radio::logbook::HamLogWorkbench(this);
-      // 带 parent 的 QWidget 默认是子控件：不加 Qt::Window 会内嵌在主窗口左上角
-      // 盖住频谱/PTT，且没有标题栏、无法移动。
-      wb->setWindowFlag(Qt::Window);
-      wb->setWindowTitle("HamLog 工作台 — radio-suite");
-      wb->setAttribute(Qt::WA_DeleteOnClose);
-      wb->resize(860, 520);
-      wb->show();
-    });
-    qso_row->addWidget(wb_btn);
-    center->addLayout(qso_row);
-  }
+  // QSO 列表与 HamLog 工作台按钮已挪进右侧检查器的「QSO」组：
+  // 原来它们在中间列被压到 84px 高，最后一行总被切一半（最小窗口截图实测），
+  // 而检查器 QSO 组下面正好空着一大片——空间放错地方了。
 #endif
 
   // 右：检查器。原来这些控件行横贯主列，把频谱压成一条；按 SDR++ 的做法收进
@@ -239,7 +217,7 @@ void MainWindow::buildDesktopUi() {
   {
     auto* g = add_group("调谐");
     auto* v = static_cast<QVBoxLayout*>(g->layout());
-    v->addWidget(buildDeckWidget(g, /*stacked=*/true));
+    v->addWidget(buildDeckWidget(g, /*stacked=*/false));
     v->addLayout(buildVfoRow(g));
   }
   {
@@ -270,13 +248,35 @@ void MainWindow::buildDesktopUi() {
     flow(buildAudioRow(g), 2);
   }
 #ifdef RADIO_SUITE_HAVE_LOGBOOK
-  if (hamlog_.available()) {
-    auto* g = add_group("QSO");
-    auto* v = static_cast<QVBoxLayout*>(g->layout());
-    createQsoWidgets(g, [v](QWidget* w) { v->addWidget(w); });
-    wireHamlogPanels();
-  }
-#endif
+    if (hamlog_.available()) {
+      auto* g = add_group("QSO");
+      auto* v = static_cast<QVBoxLayout*>(g->layout());
+      createQsoWidgets(g, [v](QWidget* w) { v->addWidget(w); });
+      // 工作台按钮放在列表之前：检查器高度不够时被挤到折叠线下的是列表（可滚动看），
+      // 而不是按钮（原来列表 min 140 + 按钮在最后，整组被挤出可视区、连 QSO 标题都切一半）
+      auto* wb_btn = new QPushButton("HamLog 工作台…", g);
+      wb_btn->setToolTip("C++ 重构的全表浏览/搜索/统计/ADIF 窗口（同一 Log.db）");
+      connect(wb_btn, &QPushButton::clicked, this, [this] {
+        auto* wb = new radio::logbook::HamLogWorkbench(this);
+        // 带 parent 的 QWidget 默认是子控件：不加 Qt::Window 会内嵌在主窗口左上角
+        // 盖住频谱/PTT，且没有标题栏、无法移动。
+        wb->setWindowFlag(Qt::Window);
+        wb->setWindowTitle("HamLog 工作台 — radio-suite");
+        wb->setAttribute(Qt::WA_DeleteOnClose);
+        wb->resize(860, 520);
+        wb->show();
+      });
+      v->addWidget(wb_btn);
+      // 最近 QSO 列表放最后、给拉伸并压到 90px 下限：吃掉剩余高度的同时，
+      // 高度不够时它自己滚动（原 140 会把整组顶出可视区）
+      qso_list_ = new QListWidget(g);
+      qso_list_->setMinimumHeight(90);
+      qso_list_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+      v->addWidget(qso_list_, 1);
+      refreshQsoList();
+      wireHamlogPanels();
+    }
+  #endif
   insp_lay->addStretch(1);
   auto* insp_scroll = new QScrollArea(central);
   insp_scroll->setWidgetResizable(true);
@@ -331,6 +331,15 @@ void MainWindow::buildDesktopUi() {
   if (qEnvironmentVariableIsSet("RADIO_SUITE_LAYOUT_DEBUG")) {
     const QSize m = central->layout()->minimumSize();
     fprintf(stderr, "[layout] central min = %dx%d\n", m.width(), m.height());
+#ifdef RADIO_SUITE_HAVE_LOGBOOK
+    if (qso_list_) {
+      fprintf(stderr, "  qso_list_: geom=%dx%d visible=%d hint=%dx%d\n",
+              qso_list_->width(), qso_list_->height(), qso_list_->isVisible() ? 1 : 0,
+              qso_list_->sizeHint().width(), qso_list_->sizeHint().height());
+    } else {
+      fprintf(stderr, "  qso_list_: <null>\n");
+    }
+#endif
     for (auto* child : central->findChildren<QWidget*>()) {
       if (child->isWindow() || !child->parentWidget()) continue;
       const QSize cm = child->minimumSizeHint();
