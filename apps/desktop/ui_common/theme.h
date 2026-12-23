@@ -175,6 +175,10 @@ inline QString styleSheet() {
        ";border-color:" + qss(accentLine()) + ";}";
   s += "QToolButton:pressed{background:" + qss(raised()) + ";}";
 
+  // 手机抽屉（P4-b）：覆盖在页面右侧的滑出面板
+  s += "QFrame#navDrawer{background:" + qss(panel()) + ";border-left:1px solid " +
+       qss(line2()) + ";}";
+
   // 输入域
   s += "QLineEdit,QPlainTextEdit,QTextEdit{background:" + qss(field()) +
        ";border:1px solid " + qss(line2()) + ";border-radius:" + r + "px;color:" +
