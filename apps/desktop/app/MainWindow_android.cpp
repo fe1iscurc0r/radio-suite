@@ -152,32 +152,60 @@ void MainWindow::buildAndroidUi() {
     pages_->addWidget(page);
   }
 
-  // 2) 调谐：旋钮台 + 频段（点频段就在本页调谐）+ 双 VFO
+  // 2) 调谐：旋钮台 + 频段 + 双 VFO —— P4-b 进抽屉（340dp 窄栏）。
+  //    横排行构造器是按整页宽设计的（deck 横排 494 / 频段条 780），直接塞必溢出；
+  //    deck 竖排、频段 4 列、VFO 2 列统一换行。
+  QWidget* tune_view = nullptr;
+  QWidget* mode_view = nullptr;
+  auto drain_row = [](QHBoxLayout* row, QGridLayout* grid, int cols, int base) {
+    int c = 0;
+    while (auto* it = row->takeAt(0)) {
+      if (auto* w = it->widget()) {
+        grid->addWidget(w, base + c / cols, c % cols);
+        ++c;
+      }
+      delete it;
+    }
+    delete row;
+    return base + (c + cols - 1) / cols;
+  };
   {
     auto* page = new QWidget(pages_);
     auto* lay = new QVBoxLayout(page);
     lay->setContentsMargins(0, 0, 0, 0);
     lay->setSpacing(6);
-    lay->addWidget(buildDeckWidget(page));
-    lay->addLayout(buildBandsRow(page));
-    lay->addLayout(buildVfoRow(page));
+    lay->addWidget(buildDeckWidget(page, /*stacked=*/true));
+    auto* bands_grid = new QGridLayout();
+    bands_grid->setSpacing(6);
+    const int bands_end = drain_row(buildBandsRow(page), bands_grid, 4, 0);
+    Q_UNUSED(bands_end);
+    lay->addLayout(bands_grid);
+    auto* vfo_grid = new QGridLayout();
+    vfo_grid->setSpacing(6);
+    drain_row(buildVfoRow(page), vfo_grid, 2, 0);
+    lay->addLayout(vfo_grid);
     lay->addStretch(1);
-    pages_->addWidget(wrapScroll(page));
+    tune_view = wrapScroll(page);
   }
 
-  // 3) 制式：制式组 + 中继 + 功能开关 + 记忆 + 音频
+  // 3) 制式：制式 + 中继 + 开关 + 记忆 + 音频（同上，进抽屉）
   {
     auto* page = new QWidget(pages_);
     auto* lay = new QVBoxLayout(page);
     lay->setContentsMargins(0, 0, 0, 0);
     lay->setSpacing(8);
-    lay->addLayout(buildModeRow(page));
-    lay->addLayout(buildTogglesRow(page));
-    lay->addLayout(buildRitRow(page));
-    lay->addLayout(buildMemRow(page));
-    lay->addLayout(buildAudioRow(page));
+    auto* grid = new QGridLayout();
+    grid->setSpacing(6);
+    int r = 0;
+    r = drain_row(buildModeRow(page), grid, 2, r);
+    r = drain_row(buildTogglesRow(page), grid, 3, r);
+    r = drain_row(buildRitRow(page), grid, 3, r);
+    r = drain_row(buildMemRow(page), grid, 3, r);
+    r = drain_row(buildAudioRow(page), grid, 2, r);
+    Q_UNUSED(r);
+    lay->addLayout(grid);
     lay->addStretch(1);
-    pages_->addWidget(wrapScroll(page));
+    mode_view = wrapScroll(page);
   }
 
   // 4) 面板：独立工作台入口，3 列网格
@@ -259,15 +287,53 @@ void MainWindow::buildAndroidUi() {
     pages_->addWidget(page);
   }
 
-  // ---- 左窄轨导航（P4）：原来底部一排 6 个 44dp 文字页签，横屏可用高只有 376dp，
-  // 把它挪到左侧 62dp 竖轨后省下整条 44dp 给频谱/瀑布；图标在上文字在下。
+  // ---- 抽屉（P4-b）：调谐 / 制式的宿主。覆盖在页面右侧 340dp，
+  // 打开时频谱留在原地，不再把整页顶走。子控件挂 pages_（几何随它），
+  // 尺寸重排走 eventFilter 的 Resize 分支。
+  auto* group = new QButtonGroup(central);
+  group->setExclusive(true);
+  nav_drawer_ = new QFrame(pages_);
+  nav_drawer_->setObjectName("navDrawer");
+  nav_drawer_->setFixedWidth(360);
+  auto* dlay = new QVBoxLayout(nav_drawer_);
+  dlay->setContentsMargins(10, 8, 10, 10);
+  dlay->setSpacing(6);
+  auto* dhead = new QHBoxLayout();
+  auto* dtitle = new QLabel(nav_drawer_);
+    {
+      auto df = dtitle->font();
+      df.setBold(true);
+      dtitle->setFont(df);
+      dtitle->setStyleSheet(radio::app::theme::qssTextColor(radio::app::theme::accent()));
+    }
+  dhead->addWidget(dtitle);
+  dhead->addStretch(1);
+  auto* dclose = new QToolButton(nav_drawer_);
+  dclose->setIcon(radio::app::icons::icon("close", radio::app::theme::text(), 18));
+  dclose->setFixedSize(32, 32);
+  dclose->setToolTip("关闭");
+  dhead->addWidget(dclose);
+  dlay->addLayout(dhead);
+  nav_drawer_stack_ = new QStackedWidget(nav_drawer_);
+  dlay->addWidget(nav_drawer_stack_, 1);
+  nav_drawer_stack_->addWidget(tune_view);
+  nav_drawer_stack_->addWidget(mode_view);
+  // 关闭时把导航选中态交回「频谱」。不能用 setChecked(false)：排他
+  // QButtonGroup 会忽略对选中项的取消（Qt 怪癖），真机实测高亮清不掉
+  connect(dclose, &QToolButton::clicked, this, [this, group] {
+    nav_drawer_->hide();
+    if (group->button(0)) group->button(0)->setChecked(true);
+  });
+  pages_->installEventFilter(this);
+  placeNavDrawer();
+  nav_drawer_->hide();
+
+  // ---- 左窄轨导航（P4-a）+ 抽屉开关（P4-b）----
   {
     auto* body = new QHBoxLayout();
     body->setSpacing(6);
     auto* rail = new QVBoxLayout();
     rail->setSpacing(4);
-    auto* group = new QButtonGroup(central);
-    group->setExclusive(true);
     QStringList tabs{"频谱", "调谐", "制式", "面板"};
     QStringList icons{"spectrum", "tune", "mode", "panel"};
     if (have_log_page) {
@@ -288,15 +354,34 @@ void MainWindow::buildAndroidUi() {
       b->setFixedSize(62, 50);  // 50dp 命中区（≥48dp 触控下限）
       b->setToolTip(tabs[i]);
       connect(b, &QToolButton::clicked, this,
-              [this, i] { pages_->setCurrentIndex(i); });
+              [this, i, b, dtitle, group]() {
+                // i=1/2 是抽屉项：频谱留在原地，抽屉从右缘展开
+                if (i == 1 || i == 2) {
+                  nav_drawer_stack_->setCurrentIndex(i - 1);
+                  dtitle->setText(b->text());
+                  placeNavDrawer();
+                  nav_drawer_->show();
+                  nav_drawer_->raise();
+                  return;
+                }
+                // 页面项：先收抽屉再切页。抽屉化之后栈里只剩
+                // 频谱0 / 面板1 / 日志2? / 卫星2or3（有无 logbook 决定）
+                nav_drawer_->hide();
+                int page = -1;
+                if (i == 0) page = 0;
+                else if (i == 3) page = 1;
+                else if (i == 4) page = 2;
+                else if (i == 5) page = 3;
+                if (page >= 0) pages_->setCurrentIndex(page);
+              });
       group->addButton(b, i);
       rail->addWidget(b);
     }
-    rail->addStretch(1);
-    body->addLayout(rail);
-    body->addWidget(pages_, 1);
-    root->addLayout(body, 1);
-  }
+      rail->addStretch(1);
+      body->addLayout(rail);
+      body->addWidget(pages_, 1);
+      root->addLayout(body, 1);
+    }
 
   // 触摸目标：桌面那套 28-34dp 是鼠标尺寸，手机上统一抬到 44dp
   for (auto* b : central->findChildren<QPushButton*>()) {
@@ -368,8 +453,7 @@ QWidget* MainWindow::buildDeckWidget(QWidget* parent, bool stacked) {
     connect(btn, &QPushButton::clicked, this, [this, idx] {
       for (int j = 0; j < static_cast<int>(step_btns_.size()); ++j)
         step_btns_[static_cast<size_t>(j)]->setChecked(j == idx);
-      step_label_->setText(
-          QString("步进 %1（旋钮 / ▼▲ 每格）").arg(stepCaption(kSteps[idx])));
+      step_label_->setText(QString("步进 %1").arg(stepCaption(kSteps[idx])));
     });
     step_btns_.push_back(btn);
     step_row->addWidget(btn);
@@ -410,8 +494,10 @@ QWidget* MainWindow::buildDeckWidget(QWidget* parent, bool stacked) {
   knob_col->addLayout(entry_row);
   knob_col->addStretch(1);
   deck_lay->addLayout(knob_col, 1);
-  step_label_->setText(
-      QString("步进 %1（旋钮 / ▼▲ 每格）").arg(stepCaption(kSteps[kDefaultStep])));
+  // 标签只留数字：这行在抽屉（340dp）里是全 deck 最宽的控件，原来的
+  // 「步进 1 kHz（旋钮 / ▼▲ 每格）」实测 455px，会把抽屉撑破；用法提示进 tooltip
+  step_label_->setText(QString("步进 %1").arg(stepCaption(kSteps[kDefaultStep])));
+  step_label_->setToolTip("旋钮拖动或滚轮 / ▼▲ 每格 = 当前步进");
   return deck;
 }
 

@@ -22,6 +22,7 @@
 #include <QEvent>
 #include <QKeyEvent>
 #include <QSignalBlocker>
+#include <QStackedWidget>
 #include <QTimer>
 
 #ifdef Q_OS_ANDROID
@@ -230,6 +231,11 @@ void MainWindow::closeEvent(QCloseEvent* event) {
 }
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
+#ifdef Q_OS_ANDROID
+  // 手机抽屉（P4-b）跟随 pages_ 尺寸重排：转屏/窗口变化都不能让它悬在旧位置
+  if (watched == pages_ && event->type() == QEvent::Resize && nav_drawer_)
+    placeNavDrawer();
+#endif
   // 手机系统返回键 / 关闭 ✕ 都是直接 hide 顶层窗，按钮不跟着复位就会
   // 出现「第一下点了没反应、第二下才关」的幻觉
   if (event->type() == QEvent::Hide) {
@@ -240,10 +246,19 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
     else if (watched == ft8_panel_ && ft8_big_btn_)
       ft8_big_btn_->setChecked(false);
   }
-  return QMainWindow::eventFilter(watched, event);
-}
+    return QMainWindow::eventFilter(watched, event);
+  }
 
-void MainWindow::keyPressEvent(QKeyEvent* event) {
+#ifdef Q_OS_ANDROID
+  void MainWindow::placeNavDrawer() {
+    if (!nav_drawer_ || !pages_) return;
+    constexpr int kDrawerW = 360;  // 与设计稿抽屉宽一致；800dp 宽的横屏占四成
+    nav_drawer_->setGeometry(pages_->width() - kDrawerW, 0, kDrawerW,
+                             pages_->height());
+  }
+#endif
+
+  void MainWindow::keyPressEvent(QKeyEvent* event) {
   // 键盘调谐（GQRX/SDR++ 同款交互）：事件从焦点控件沿父链上传，QLineEdit
   // 聚焦时输入/光标键被它先消费、按钮聚焦时空格被按钮消费，主窗只兜底
   switch (event->key()) {

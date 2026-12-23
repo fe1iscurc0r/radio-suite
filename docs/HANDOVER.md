@@ -1049,7 +1049,22 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
   实测：底部 44dp 让给瀑布，竖轨 6 项图标清晰可辨、选中态正常、无裁切。
   同时把瀑布右上两行说明的底衬 alpha 130→190（上一版谱线还能透出来）。
   验证：桌面 0 error + ctest 372/372；Android 原生构建 0 error；K40 装机截图复核。
-  **未做**：抽屉（点「调谐/制式」滑出右侧抽屉）——仍在页签内切换，属于 P4-b。
+- **UI 重设计 P4-b（2026-12-22，「调谐/制式」抽屉化）**：轨项「调谐」「制式」不再切页，
+  改为在**频谱页右侧滑出 360dp 抽屉**（子控件挂 `pages_`，几何随它走；重排走
+  `eventFilter` 的 Resize 分支 → `placeNavDrawer()`）。分页栈只剩
+  频谱0 / 面板1 / 日志2? / 卫星2or3。三个真机实测出的坑：
+  1. **抽屉内容必须按窄栏重排**：行构造器按整页宽设计（deck 横排 494 / 频段条 780 /
+     制式行 490），塞 360dp 抽屉必溢出（首版截图 10k/6m/B 按钮全出屏）。解法与桌面
+     检查器同一招：`drain_row` 取出行内控件按 2/3/4 列网格换行；deck 用 stacked。
+  2. **`step_label_` 那行 455px 长文字是全 deck 最宽控件**，会把抽屉撑破。标签瘦身成
+     「步进 1 kHz」，用法提示进 tooltip（两端都受益）。
+  3. **排他 `QButtonGroup` 的 `setChecked(false)` 会被忽略**（Qt 怪癖，真机实测高亮
+     清不掉）：关闭抽屉时把选中态**交回「频谱」**（`group->button(0)->setChecked(true)`），
+     而不是试图取消「调谐」。
+  另：`cmake --build --target apk` 跑完 gradle 后命令不返回（多次卡到工具超时），
+  改成 `mkapk.bat` 后台跑 + 轮询日志 `BUILD SUCCESSFUL`，十几秒拿结果。
+  验证：桌面 0 error + ctest 372/372；Android 原生构建 0 error；K40 真机三步交互
+  （开抽屉 → 内容完整可滚 → ✕ 关闭 + 选中态回频谱）全部截图复核。
 - **CI 挂死教训（#97）**：新增地图用例触发真实 OSM 瓦片请求，把 Windows 的 Test 步骤
   挂死 55 分钟（同仓其它 run 正常，故不是 runner 抖动）。正解是用本仓既有
   `RADIO_SUITE_APRS_TILES=off` kill switch；**测试一律不许碰外网**。

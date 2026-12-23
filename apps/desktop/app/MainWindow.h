@@ -104,8 +104,10 @@ class MainWindow : public QMainWindow, public std::enable_shared_from_this<MainW
 #ifdef Q_OS_ANDROID
   // 手机：843×376dp 一屏塞不下原两列布局（C1/C2 真机 FAIL），改分页。
   // 页面：频谱 / 调谐 / 制式 / 面板 / 日志，顶栏常驻频率+制式+状态+PTT。
-  void buildAndroidUi();
-#endif
+    void buildAndroidUi();
+    // 抽屉贴 pages_ 右缘、随其尺寸重排（eventFilter 的 Resize 分支会调）
+    void placeNavDrawer();
+  #endif
   // ---- 共用控件构造：桌面与手机只是排法不同，控件本身只建一次 ----
   QWidget* buildLcdBand(QWidget* parent, bool compact);
   // stacked=true 时旋钮与按钮列上下排（桌面右侧检查器窄，横排最小宽度约 494px 会撑不下）
@@ -185,6 +187,8 @@ class MainWindow : public QMainWindow, public std::enable_shared_from_this<MainW
   QPushButton* audio_setup_btn_ = nullptr;  // 音频设备/诊断
 #ifdef Q_OS_ANDROID
   QStackedWidget* pages_ = nullptr;      // 手机分页容器
+  QFrame* nav_drawer_ = nullptr;         // 抽屉（调谐/制式，P4-b）；桌面恒空
+  QStackedWidget* nav_drawer_stack_ = nullptr;
 #endif
 
   // 50003 音频链（created after buildUi；销毁顺序在 session_ 之前）
