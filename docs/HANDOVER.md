@@ -1090,6 +1090,47 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
   撕裂永远不会出现在录像里——别再试图用录屏自证）。若 60Hz 仍有撕裂，
   下一刀方向：Qt Android 光栅后端的部分更新路径（QTBUG 上游检索）或面板 90Hz
   与渲染节奏对齐。
+
+  **2026-12-23 定案：真因是 Qt 官方 bug，升 Qt 6.9.3 根治。**
+  - QTBUG-128794 / QTBUG-133549（论坛原帖症状逐字吻合：「Android 上 QScrollArea
+    滚动时顶部与左侧不刷新、旋转屏幕恢复」）：Qt 6.7 起 Android 改用 QRhi backing
+    store，但 `QBackingStoreRhiSupport::checkForceRhi()` 漏把 Android 当 RHI 平台 →
+    `usesRhiFlush` 判错 → 走错刷新路径，出现旧内容残留/撕裂。受影响 6.7.2–6.9.1
+    （含我们的 **6.7.3、6.8.3**），修复在 **6.8.5 / 6.9.2 / 6.10+**（6.8.4/6.8.5 是
+    商业 LTS 补丁，开源仓库没有 → 选 **6.9.3**）。
+  - 之前的 60Hz 钉频（MainActivity）保留不动（无害），但撕裂与刷新率无关。
+  - 升级做法（aqtinstall 3.3.0 不认 6.8+ 的新仓库布局，桌面宿主用 aqt、android 包手动下）：
+    1. `aqt install-qt windows desktop 6.9.3 win64_msvc2022_64 -O D:\Qt`（宿主工具）
+    2. android 目标库在 `online/qtsdkrepository/all_os/android/qt6_693/qt6_693_arm64_v8a/`
+       （Qt 6.8+ android 包挪到了 all_os 类目，包名带版本时间戳，
+       `qt.qt6.693.android_arm64_v8a/` 下 5 个 7z：qtbase/qtsvg/qtdeclarative/qttools/
+       qttranslations）→ 解压到 `D:\Qt\6.9.3\android_arm64_v8a`（根就是 kit 根）。
+    3. 构建要求：compileSdk **35**（androidx.core 1.16.0 的 AAR metadata 硬门，
+       CMake 里加 `QT_ANDROID_COMPILE_SDK_VERSION "35"`，SDK 装 `platforms;android-35`）、
+       gradle **8.12**（wrapper 自动下，网络差可从 downloads.gradle.org 手动填
+       `~/.gradle/wrapper/dists/gradle-8.12-bin/<hash>/` + `.ok` 标记）、NDK 26.1 仍可用。
+    4. 用后清旧：`build-android`（6.7.3 旧构建）可删；新构建目录 `build-android693`
+       （路径短一点，避开 Gradle 260 字符路径检查对 `.../android-build/src/...` 的误报）。
+  - 真机验证（Qt 6.9.3 装机后）：频谱/面板/调谐抽屉渲染正常、按钮点击正常、
+    拖动滚动正常（见下条），**撕裂消失**（用户目视确认）。
+
+- **2026-12-23 三个真机可用性问题（同 PR 修）**：
+  1. **调谐旋钮不好用** → `DialWidget` 重写为**垂直线性拖动**（上滑升频/下滑降频，
+     每 6px=当前步进档；滚轮一格一步），并加 `WA_AcceptTouchEvents` + `event()` 里接
+     TouchBegin/Update/End（QWidget 没有 touchEvent 虚函数），触摸事件不再转成鼠标
+     事件被外层滚动抢走。原来只有按下/移动、没有 release（`dragging_` 永不复位）、
+     `static acc` 跨实例共享、圆周追角小旋钮难控 → 全部删掉。
+  2. **卫星跟踪面板打开后关不掉** → 面板页「卫星跟踪」开的模态 `QDialog` 没有任何
+     关闭控件（安卓全屏模态无系统关闭钮）→ 在弹窗底部加「关闭」按钮（120×44，默认
+     按钮，`QDialog::accept`）。真机点按验证：打开 → 关闭正常。
+  3. **正常拖拖不动 + 横向晃动** → 弃用 `QScroller`：`LeftMouseButtonGesture` 要
+     事件不被控件吞才能启动，页面满是按钮时按在按钮上就滚不动。改 `VerticalDragScroller`
+     （qApp 级事件过滤器）：按下不拦（点击照旧），移动超过 12px 才判为拖动并滚
+     `verticalScrollBar`，拖动开始撤按钮按下态、松手吞掉 release 防误触；事件落在
+     `QWidgetWindow` 上（Android 触摸合成的鼠标事件、落点不在任何子控件时）按坐标
+     反查页内控件；`DialWidget`/滑块/输入框/下拉框/列表视图不接管。横轴 Drop 掉。
+     真机验证：调谐抽屉（390dp 高、按钮当起点）可拖滚；旋钮竖拖指针转动、顶栏
+     与抽屉不误滚。
 - **CI 挂死教训（#97）**：新增地图用例触发真实 OSM 瓦片请求，把 Windows 的 Test 步骤
   挂死 55 分钟（同仓其它 run 正常，故不是 runner 抖动）。正解是用本仓既有
   `RADIO_SUITE_APRS_TILES=off` kill switch；**测试一律不许碰外网**。

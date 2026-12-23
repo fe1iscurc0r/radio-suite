@@ -742,6 +742,16 @@ std::vector<QPushButton*> MainWindow::buildBigButtons(QWidget* parent) {
               tr->start(panel->currentTle(), panel->station(),
                         panel->nominalDownlinkHz());
             });
+    // 安卓全屏模态没有系统关闭钮——必须自带「关闭」，否则打开后关不掉（真机反馈）
+    auto* close_row = new QHBoxLayout();
+    close_row->addStretch(1);
+    auto* close_btn = new QPushButton(QStringLiteral("关闭"), &dlg);
+    close_btn->setMinimumSize(120, 44);  // ≥44dp 触控命中区
+    close_btn->setDefault(true);
+    close_btn->setAutoDefault(true);
+    connect(close_btn, &QPushButton::clicked, &dlg, &QDialog::accept);
+    close_row->addWidget(close_btn);
+    lay->addLayout(close_row);
     dlg.setWindowTitle("卫星跟踪");
     dlg.exec();  });
 
