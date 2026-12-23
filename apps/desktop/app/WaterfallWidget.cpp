@@ -448,9 +448,15 @@ void WaterfallWidget::paintGL() {
       label = khz < 9.95f ? QString::number(khz, 'f', 1) + "k"
                           : QString::number(static_cast<int>(khz + 0.5f)) + "k";
     }
-    p.drawText(std::max(0, x - 14), height() - 6, 44, 14,
+    // 文字盒必须整体落在控件内：原来写 height()-6 而盒高 14，等于有 8px 画到
+    // 控件底边之外——真机上看到的就是"横轴数字只剩上半截"。底部刻度带
+    // 从 height()-16 起（与下面 wf_bot 的留边一致）。
+    p.drawText(std::max(0, x - 14), height() - 16, 44, 14,
                Qt::AlignLeft | Qt::AlignVCenter, label);
   }
+  // 右上角两行说明都压在频谱描迹上，先垫一块半透明底再写字（dB 左边那列
+  // 早就有底衬，这两行漏了 —— 手机截图上是"数字糊成一团"）。
+  p.fillRect(QRect(w - 100, 4, 96, 18), QColor(0, 0, 0, 130));
   p.drawText(w - 96, 6, 90, 14, Qt::AlignRight | Qt::AlignVCenter,
              rf_center_hz_ > 0.0 ? "频率 MHz" : "音频偏移 kHz");
 
@@ -485,7 +491,8 @@ void WaterfallWidget::paintGL() {
     const double per_bin_khz = sample_rate_hz_ / bins / 1000.0;
     const double kpx = per_bin_khz * bins /
                        (std::max(1, w) * static_cast<double>(zoom_hi_ - zoom_lo_));
-    p.setPen(QColor(174, 182, 192, 200));
+    p.fillRect(QRect(w - 344, 20, 340, 18), QColor(0, 0, 0, 130));  // 同上：先垫底
+    p.setPen(radio::app::theme::specAxis());
     p.drawText(w - 340, 22, 336, 14, Qt::AlignRight | Qt::AlignVCenter,
                QString("%1 %2 kHz/点 · %3 kHz/px")
                    .arg(fft_bins_ > 0 ? QStringLiteral("RBW") : QStringLiteral("列宽"))
