@@ -3,6 +3,7 @@
 // 手机分页布局 + 桌面/手机共用的调谐台/频段/双 VFO/制式/开关/记忆/音频行控件构造。
 
 #include "app/MainWindow.h"
+#include "app/icons.h"
 #include "ui_common/theme.h"
 
 #include "app/dial_widget.h"
@@ -28,6 +29,7 @@
 #include <QScrollBar>
 #include <QSignalBlocker>
 #include <QStackedWidget>
+#include <QToolButton>
 #include <QStringList>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -106,7 +108,7 @@ void MainWindow::buildAndroidUi() {
   root->addLayout(top);
 
   pages_ = new QStackedWidget(central);
-  root->addWidget(pages_, 1);
+  // pages_ 挂到下面的 body（左窄轨 + 页面）里，不再直接进 root
 
   // 比一屏高的页面套滚动：宁可滚，也不许再出现「按键被裁掉」（C1 原始症状）
   auto wrapScroll = [this](QWidget* page) -> QWidget* {
@@ -257,26 +259,44 @@ void MainWindow::buildAndroidUi() {
     pages_->addWidget(page);
   }
 
-  // ---- 底部页签 ----
-  auto* tab_row = new QHBoxLayout();
-  tab_row->setSpacing(4);
-  auto* group = new QButtonGroup(central);
-  group->setExclusive(true);
-  QStringList tabs{"频谱", "调谐", "制式", "面板"};
-  if (have_log_page) tabs << "日志";
-  tabs << "卫星";
-  for (int i = 0; i < tabs.size(); ++i) {
-    auto* b = new QPushButton(tabs[i], central);
-    b->setCheckable(true);
-    b->setChecked(i == 0);
-    b->setMinimumHeight(44);
-    b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    connect(b, &QPushButton::clicked, this,
-            [this, i] { pages_->setCurrentIndex(i); });
-    group->addButton(b, i);
-    tab_row->addWidget(b, 1);
+  // ---- 左窄轨导航（P4）：原来底部一排 6 个 44dp 文字页签，横屏可用高只有 376dp，
+  // 把它挪到左侧 62dp 竖轨后省下整条 44dp 给频谱/瀑布；图标在上文字在下。
+  {
+    auto* body = new QHBoxLayout();
+    body->setSpacing(6);
+    auto* rail = new QVBoxLayout();
+    rail->setSpacing(4);
+    auto* group = new QButtonGroup(central);
+    group->setExclusive(true);
+    QStringList tabs{"频谱", "调谐", "制式", "面板"};
+    QStringList icons{"spectrum", "tune", "mode", "panel"};
+    if (have_log_page) {
+      tabs << "日志";
+      icons << "log";
+    }
+    tabs << "卫星";
+    icons << "satellite";
+    for (int i = 0; i < tabs.size(); ++i) {
+      auto* b = new QToolButton(central);
+      b->setText(tabs[i]);
+      b->setIcon(radio::app::icons::icon(icons[i].toUtf8().constData(),
+                                         radio::app::theme::text(), 22));
+      b->setIconSize(QSize(22, 22));
+      b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+      b->setCheckable(true);
+      b->setChecked(i == 0);
+      b->setFixedSize(62, 50);  // 50dp 命中区（≥48dp 触控下限）
+      b->setToolTip(tabs[i]);
+      connect(b, &QToolButton::clicked, this,
+              [this, i] { pages_->setCurrentIndex(i); });
+      group->addButton(b, i);
+      rail->addWidget(b);
+    }
+    rail->addStretch(1);
+    body->addLayout(rail);
+    body->addWidget(pages_, 1);
+    root->addLayout(body, 1);
   }
-  root->addLayout(tab_row);
 
   // 触摸目标：桌面那套 28-34dp 是鼠标尺寸，手机上统一抬到 44dp
   for (auto* b : central->findChildren<QPushButton*>()) {

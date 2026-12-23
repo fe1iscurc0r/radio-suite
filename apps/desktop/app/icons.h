@@ -95,6 +95,13 @@ inline QString svgSource(const char* name) {
                           "<path d='M12 4v2M20 12h-2M12 20v-2M4 12h2'/>");
   } else if (n == "spectrum") {  // 谱线
     body = QStringLiteral("<path d='M3 18l4-7 3 4 4-9 3 6 4-3'/>");
+  } else if (n == "mode") {  // 制式：正弦波（手机左窄轨用）
+    body = QStringLiteral("<path d='M2 12c2.5-7 5-7 7.5 0s5 7 7.5 0 3.5-5 5-2'/>");
+  } else if (n == "panel") {  // 面板：四宫格（手机左窄轨用）
+    body = QStringLiteral("<rect x='3' y='3' width='7' height='7' rx='1'/>"
+                          "<rect x='14' y='3' width='7' height='7' rx='1'/>"
+                          "<rect x='3' y='14' width='7' height='7' rx='1'/>"
+                          "<rect x='14' y='14' width='7' height='7' rx='1'/>");
   } else if (n == "close") {
     body = QStringLiteral("<path d='M6 6l12 12M18 6L6 18'/>");
   } else if (n == "refresh") {
