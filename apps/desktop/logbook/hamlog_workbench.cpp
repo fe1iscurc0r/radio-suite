@@ -2,6 +2,8 @@
 // HamLog 工作台 v2 实现——功能面对齐原版 R1.0.0（对照表见 hamlog_workbench.h）
 #include "logbook/hamlog_workbench.h"
 
+#include "ui_common/theme.h"
+
 #include <QDesktopServices>
 #include <QFileDialog>
 #include <QFile>
@@ -115,7 +117,7 @@ HamLogWorkbench::HamLogWorkbench(QWidget* parent) : QWidget(parent) {
   root->addLayout(orow);
 
   stat_ = new QLabel(this);
-  stat_->setStyleSheet("color:#8fe;");
+  stat_->setStyleSheet(radio::app::theme::qssAccent());
   root->addWidget(stat_);
 
   refresh();

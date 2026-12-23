@@ -2,7 +2,7 @@
 // radio-suite · app/satellite_panel.cpp — 卫星页（桌面/手机共用组件）
 #include "satellite_panel.h"
 
-#include "app/theme.h"
+#include "ui_common/theme.h"
 
 #include <QComboBox>
 #include <QHBoxLayout>

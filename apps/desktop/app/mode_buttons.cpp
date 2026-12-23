@@ -5,7 +5,7 @@
 #include <QColor>
 #include <QFont>
 
-#include "app/theme.h"
+#include "ui_common/theme.h"
 #include "modes/mode_registry.h"
 
 namespace radio::app {

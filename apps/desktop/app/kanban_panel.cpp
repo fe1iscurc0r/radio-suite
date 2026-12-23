@@ -2,7 +2,7 @@
 // radio-suite · app/kanban_panel.cpp — 看板（PSDR 进度 + 备忘录，真源课表 :8787）
 #include "kanban_panel.h"
 
-#include "app/theme.h"
+#include "ui_common/theme.h"
 
 #include <QFrame>
 #include <QColor>
@@ -25,7 +25,7 @@
 namespace radio::app {
 namespace {
 
-// 状态色一律取自 theme（app/theme.h），这里只留语义名。
+// 状态色一律取自 theme（ui_common/theme.h），这里只留语义名。
 // 原来这 6 个是写死的 hex 常量，和全局主题各跑一套（同一"成功绿"两种值）。
 QString gatePassed() { return radio::app::theme::qss(radio::app::theme::rx()); }
 QString gateBlocked() { return radio::app::theme::qss(radio::app::theme::tx()); }

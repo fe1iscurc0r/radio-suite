@@ -3,7 +3,7 @@
 // 手机分页布局 + 桌面/手机共用的调谐台/频段/双 VFO/制式/开关/记忆/音频行控件构造。
 
 #include "app/MainWindow.h"
-#include "app/theme.h"
+#include "ui_common/theme.h"
 
 #include "app/dial_widget.h"
 #include "app/meter_widgets.h"

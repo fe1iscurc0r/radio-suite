@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "app/MainWindow.h"
-#include "app/theme.h"
+#include "ui_common/theme.h"
 
 // radio-suite · app/MainWindow.cpp — 主窗口核心域：构造/关闭/主题/回读刷新/合成谱工作台。
 // 同一类的其余实现按域拆分：桌面 UI 构建 → MainWindow_panels.cpp，
@@ -277,7 +277,7 @@ void MainWindow::buildUi() {
 }
 
 void MainWindow::applyTheme() {
-  // 全局配色唯一来源：app/theme.h（SDR++/GQRX 风格令牌，强调色=青）。
+  // 全局配色唯一来源：ui_common/theme.h（SDR++/GQRX 风格令牌，强调色=青）。
   // 以前这里是手写的 15 行 QSS，且同一个"选中态琥珀"在 MainWindow_panels.cpp、
   // mode_buttons.cpp 里各写一遍——改一次色要全仓 grep，故收进令牌表生成。
   // 先置触摸尺度，styleSheet() 里的控件高/字号/滚动条粗细都看它。

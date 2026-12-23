@@ -2,7 +2,7 @@
 // radio-suite · apps/desktop/app/sidecar_dialog.cpp
 #include "app/sidecar_dialog.h"
 
-#include "app/theme.h"
+#include "ui_common/theme.h"
 
 #include <QCheckBox>
 #include <QCloseEvent>
