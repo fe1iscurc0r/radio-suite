@@ -35,8 +35,11 @@
              频率大字显示成「270000」，验收清单 C1/C2 判 FAIL）。2026-10-31 用户亲测后
              拍板：竖屏放弃、横屏保留。configChanges 仍含 orientation，所以横屏内 90°↔270°
              翻面还是不重启进程（C3 那条判据依旧成立）。 -->
-        <activity
-            android:name="org.qtproject.qt.android.bindings.QtActivity"
+          <!-- 自定义 Activity（继承 QtActivity）：onCreate 里把面板钉在 60Hz——
+               K40 面板 60/90/120Hz 可切，MIUI 滚动时临时切 120Hz 而 app 渲染
+               ~60fps，撕裂正好出在窗口边缘（左挖孔黑条 + 顶状态栏） -->
+          <activity
+              android:name="org.radiosuite.app.MainActivity"
             android:configChanges="orientation|uiMode|screenLayout|screenSize|smallestScreenSize|layoutDirection|locale|fontScale|keyboard|keyboardHidden|navigation|mcc|mnc|density"
             android:launchMode="singleTop"
             android:screenOrientation="sensorLandscape"

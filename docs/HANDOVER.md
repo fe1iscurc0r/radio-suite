@@ -1065,6 +1065,31 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
   改成 `mkapk.bat` 后台跑 + 轮询日志 `BUILD SUCCESSFUL`，十几秒拿结果。
   验证：桌面 0 error + ctest 372/372；Android 原生构建 0 error；K40 真机三步交互
   （开抽屉 → 内容完整可滚 → ✕ 关闭 + 选中态回频谱）全部截图复核。
+- **滚动撕裂 + 刘海（2026-12-22，用户确认旧问题仍在，撤补丁 + 钉刷新率）**：
+  用户真机确认滚动时「左侧与上方」撕裂依旧——按总纲 §7.3 预设判定树，#101 的
+  `repaint()` 补丁（滚动 valueChanged 里同步整窗硬绘）**已撤**，回到 Qt 默认合并路径。
+  取证数据（dumpsys window）：
+  1. **挖孔/刘海其实系统已经避开**：挖孔在左缘 `insets=Rect(80,0-0,0)`、孔位
+     y≈513–567；app 窗口区域 `app=2320x1036`（= 全宽 - 左 80 挖孔带 - 顶 44 状态栏），
+     触摸排除区 `(0,0,2400,80)`。**不存在"未适配"**——左缘那条 80px 黑带是系统的
+     挖孔安全区，深色主题下与 app 底色融为一体，视觉上像"没适配"而已。
+     （用户所描述的"下方刘海已适配/上方未适配"与此数据对不上，已请用户指认
+     具体是哪条黑带。）
+  2. **撕裂根因判向「刷新率不同步」**：K40 面板 60/90/120Hz 可切，MIUI 滚动时
+     临时切 120Hz，app 渲染 ~60fps → 面板一次扫描同时呈现新旧两帧的各一半，
+     恰好在窗口与系统条交界（左挖孔带 + 顶状态栏）最显眼——与用户描述吻合。
+  3. **修法：把面板钉在 60Hz**。新自定义 `MainActivity`（`packaging/android/src/
+     org/radiosuite/app/MainActivity.java`，继承 QtActivity；清单 activity 改名）：
+     onCreate 里把 `preferredDisplayModeId` 钉到 60Hz 档（分辨率不变的档位），
+     失败仅回退自动切档。注意 **`QT_ANDROID_PACKAGE_SOURCE_DIR` =
+     `packaging/android`（git 跟踪）**——Java/清单必须改源目录，改
+     `build-android/.../android-build/` 会在干净重建时丢失。
+  验证：装机后 `dumpsys display` 三次采样（滚动进行中）`mActiveSfDisplayMode`
+  恒为 **60Hz 档**；app 以 `org.radiosuite.app.MainActivity` 正常启动无崩溃。
+  **撕裂是否消失只能人眼判定**（screenrecord 录的是合成后的帧缓冲，物理面板
+  撕裂永远不会出现在录像里——别再试图用录屏自证）。若 60Hz 仍有撕裂，
+  下一刀方向：Qt Android 光栅后端的部分更新路径（QTBUG 上游检索）或面板 90Hz
+  与渲染节奏对齐。
 - **CI 挂死教训（#97）**：新增地图用例触发真实 OSM 瓦片请求，把 Windows 的 Test 步骤
   挂死 55 分钟（同仓其它 run 正常，故不是 runner 抖动）。正解是用本仓既有
   `RADIO_SUITE_APRS_TILES=off` kill switch；**测试一律不许碰外网**。

@@ -119,6 +119,14 @@ void MainWindow::buildAndroidUi() {
     scroll->setWidget(page);
     // 手指拖动滚动（QScrollArea 默认只认滚轮/滚动条）
     QScroller::grabGesture(scroll->viewport(), QScroller::LeftMouseButtonGesture);
+    // 页面是纵向排版，横轴不许拖拽/回弹——调谐抽屉左右晃动很难用（用户反馈）
+    QScroller* sc = QScroller::scroller(scroll->viewport());
+    QScrollerProperties sp = sc->scrollerProperties();
+    sp.setScrollMetric(QScrollerProperties::HorizontalOvershootPolicy,
+                       QScrollerProperties::OvershootAlwaysOff);
+    sp.setScrollMetric(QScrollerProperties::VerticalOvershootPolicy,
+                       QScrollerProperties::OvershootAlwaysOn);
+    sc->setScrollerProperties(sp);
     return scroll;
   };
 
@@ -389,19 +397,12 @@ void MainWindow::buildAndroidUi() {
   }
 
 #ifdef Q_OS_ANDROID
-  // #101 滚动撕裂缓解（总纲 §7.3 唯一被批的修法：仅安卓、仅滚动期、正确性换功耗）。
-  // 成因假设：滚动期 backing store → ANativeWindow 的部分区域 flush（缝在 x≈148）。
-  // 滚动事件里对顶层窗 repaint() = 同步整窗重绘 + 整窗 flush，绕开部分 flush 路径。
-  // 注意：§7.1 证伪过的是 update() 逐拍强绘（桌面实测 paints=0，走合并）；repaint()
-  // 是同步硬绘，不经脏区合并，是另一条路。功耗/帧率与「缝是否消失」两个判定
-  // 都要真机实测（W4.1/W4.3），本条不预支实验结论；缝若仍在 ⇒ 推翻 partial-flush
-  // 假设，按 §7.2 当场停手并写进 HANDOVER §7。
-  for (auto* sa : central->findChildren<QScrollArea*>()) {
-    connect(sa->verticalScrollBar(), &QAbstractSlider::valueChanged, this,
-            [this](int) {
-              if (isWindow()) repaint();
-            });
-  }
+  // #101 的滚动撕裂 repaint() 补丁 **已撤**（2026-12-22 用户真机确认：左侧与上方
+  // 撕裂依旧且更重）。按总纲 §7.3 预设的判定树走到「推翻 partial-flush 假设」分支：
+  // 同步整窗重绘在每个滚动 valueChanged（可 60Hz+）里硬绘整窗，帧在光栅中途提交，
+  // 撕裂恰好出现在窗口与系统条交界处（左 80px 挖孔黑条 + 顶 44px 状态栏）——
+  // 与「缝在 x≈148」的旧假设不符。恢复 Qt 默认路径（update 合并），后续排查
+  // 转向刷新率/合成方向（见 HANDOVER §7 撕裂条目）。
 #endif
 
   setCentralWidget(central);
