@@ -120,7 +120,9 @@ if(ANDROID)
     QT_ANDROID_VERSION_NAME "0.1.0"
     QT_ANDROID_VERSION_CODE "1"
     QT_ANDROID_MIN_SDK_VERSION "26"
-    QT_ANDROID_TARGET_SDK_VERSION "34")
+    QT_ANDROID_TARGET_SDK_VERSION "34"
+    # Qt 6.9.3 的 androidx.core:core:1.16.0 要求 compileSdk ≥ 35（checkReleaseAarMetadata 硬门）
+    QT_ANDROID_COMPILE_SDK_VERSION "35")
 
   # Qt6::Sql 只挂在 radio_aprs_db / radio_logbook 两个**静态库**上，androiddeployqt
   # 的插件清单（deployment json 里的 android-deploy-plugins）按可执行目标的依赖链

@@ -16,6 +16,11 @@
 #include "modes/mode_registry.h"
 #include "ui_common/app_settings.h"
 
+#include <QAbstractButton>
+#include <QAbstractItemView>
+#include <QAbstractSlider>
+#include <QAbstractSpinBox>
+#include <QApplication>
 #include <QButtonGroup>
 #include <QBoxLayout>
 #include <QComboBox>
@@ -23,9 +28,11 @@
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QLineEdit>
 #include <QListWidget>
+#include <QMouseEvent>
+#include <QPointer>
 #include <QScrollArea>
-#include <QScroller>
 #include <QScrollBar>
 #include <QSignalBlocker>
 #include <QStackedWidget>
@@ -33,6 +40,8 @@
 #include <QStringList>
 #include <QVBoxLayout>
 #include <QWidget>
+#include <QWindow>
+#include <cmath>
 
 namespace {
 
@@ -63,6 +72,101 @@ QString stepCaption(qint64 hz) {
   return hz >= 1'000 ? QString("%1 kHz").arg(hz / 1'000)
                      : QString("%1 Hz").arg(hz);
 }
+
+#ifdef Q_OS_ANDROID
+// 手指纵向拖页滚动器（取代 QScroller）。
+// QScroller(LeftMouseButtonGesture) 要"事件没被控件吃掉"才能启动；页面满是按钮时
+// 按在按钮上就被按钮吞掉 → 真机「正常拖还拖不动」（用户反馈）。
+// 这里在 qApp 上装过滤器统一接管：按下先记账、超过阈值才判为拖动并滚动，
+// 没超过阈值松手就替按钮补一次 click()——点击照旧、拖动必灵。横轴一律不动。
+class VerticalDragScroller : public QObject {
+ public:
+  explicit VerticalDragScroller(QScrollArea* area) : QObject(area), area_(area) {
+    qApp->installEventFilter(this);
+  }
+
+ private:
+  // 这些控件要自己收手势，不接管
+  static bool passes(QObject* o) {
+    if (!o->isWidgetType()) return true;
+    auto* w = static_cast<QWidget*>(o);
+    if (qobject_cast<DialWidget*>(w)) return true;
+    if (qobject_cast<QAbstractSlider*>(w)) return true;
+    if (qobject_cast<QLineEdit*>(w) || qobject_cast<QAbstractSpinBox*>(w)) return true;
+    if (qobject_cast<QComboBox*>(w)) return true;
+    if (qobject_cast<QAbstractItemView*>(w)) return true;
+    for (QWidget* p = w->parentWidget(); p; p = p->parentWidget())
+      if (qobject_cast<DialWidget*>(p)) return true;
+    return false;
+  }
+  // 把事件归到「页内某个控件」：控件自身的事件直接用；落在 QWidgetWindow 上的
+  // 合成鼠标事件（Android 触摸：按下/移动可能没被任何子控件接住）按坐标反查。
+  QWidget* resolve(QObject* o, const QPointF& global) const {
+    QWidget* page = area_->widget();
+    if (!page) return nullptr;
+    if (o->isWidgetType()) {
+      auto* w = static_cast<QWidget*>(o);
+      return (w == page || page->isAncestorOf(w)) ? w : nullptr;
+    }
+    if (o == page->window()->windowHandle()) {
+      const QPoint p = page->mapFromGlobal(global.toPoint());
+      if (!page->rect().contains(p)) return nullptr;
+      QWidget* c = page->childAt(p);
+      return c ? c : page;
+    }
+    return nullptr;
+  }
+
+  bool eventFilter(QObject* obj, QEvent* ev) override {
+    const QEvent::Type t = ev->type();
+    if (t != QEvent::MouseButtonPress && t != QEvent::MouseMove &&
+        t != QEvent::MouseButtonRelease)
+      return false;
+    auto* me = static_cast<QMouseEvent*>(ev);
+    const QPointF g = me->globalPosition();
+    QWidget* w = resolve(obj, g);
+    if (!w || passes(w)) {
+      if (t == QEvent::MouseButtonRelease && target_) {
+        target_ = nullptr; btn_ = nullptr; dragging_ = false;
+      }
+      return false;
+    }
+    QScrollBar* bar = area_->verticalScrollBar();
+    if (t == QEvent::MouseButtonPress) {
+      if (me->button() != Qt::LeftButton) return false;
+      // 按下**不拦截**：正常点击照旧走 Qt 默认路径（按钮自己收 pressed/clicked）
+      target_ = w;
+      btn_ = qobject_cast<QAbstractButton*>(w);
+      start_y_ = g.y();
+      start_val_ = bar->value();
+      dragging_ = false;
+      return false;
+    }
+    if (t == QEvent::MouseMove) {
+      if (!target_) return false;
+      if (!dragging_) {
+        if (std::abs(g.y() - start_y_) < kSlop) return false;
+        dragging_ = true;
+        if (btn_) btn_->setDown(false);  // 拖动开始：撤掉按钮按下态
+      }
+      bar->setValue(start_val_ + static_cast<int>(start_y_ - g.y()));
+      return true;
+    }
+    // Release
+    if (me->button() != Qt::LeftButton || !target_) return false;
+    const bool was_drag = dragging_;
+    target_ = nullptr; btn_ = nullptr; dragging_ = false;
+    return was_drag;  // 拖动结束吞掉 release（避免松手时误触按钮）
+  }
+  QScrollArea* area_;
+  QPointer<QWidget> target_;
+  QPointer<QAbstractButton> btn_;
+  bool dragging_ = false;
+  double start_y_ = 0.0;
+  int start_val_ = 0;
+  static constexpr int kSlop = 12;  // 逻辑 px：小于此值算点击
+};
+#endif
 
 }  // namespace
 
@@ -117,16 +221,8 @@ void MainWindow::buildAndroidUi() {
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setWidget(page);
-    // 手指拖动滚动（QScrollArea 默认只认滚轮/滚动条）
-    QScroller::grabGesture(scroll->viewport(), QScroller::LeftMouseButtonGesture);
-    // 页面是纵向排版，横轴不许拖拽/回弹——调谐抽屉左右晃动很难用（用户反馈）
-    QScroller* sc = QScroller::scroller(scroll->viewport());
-    QScrollerProperties sp = sc->scrollerProperties();
-    sp.setScrollMetric(QScrollerProperties::HorizontalOvershootPolicy,
-                       QScrollerProperties::OvershootAlwaysOff);
-    sp.setScrollMetric(QScrollerProperties::VerticalOvershootPolicy,
-                       QScrollerProperties::OvershootAlwaysOn);
-    sc->setScrollerProperties(sp);
+    // 只纵向、拖过按钮也能滚（QScroller 在按钮上被吃掉 → 拖不动，已换成自研过滤器）
+    new VerticalDragScroller(scroll);
     return scroll;
   };
 
