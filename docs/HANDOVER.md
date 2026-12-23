@@ -87,7 +87,18 @@ include 双根：`apps/desktop` + `libs/dsp`（`core/xxx.h`、`dsp/xxx.h` 前缀
    safety-critical；根因是 `startup_critical_path` 只按字段名判 critical（不区分
    slot），而 rigctld 适配器从不读这三条 → gate 永不放行（45s `/healthz` 全程
    refused）。正文与复核证据：`docs/upstream-rigplane-issue.md`。
-   上游修好后 → WO-274 的 C（engine_client 正式化）/ D（音频路径裁决）可开工。
+    上游修好后 → WO-274 的 C（engine_client 正式化）/ D（音频路径裁决）可开工。
+    **2026-12-22 更新：上游已修并已回帖。** `#4802`（MOR-4819，2026-11-26 合并）+ 后续
+    启动改动把 criticality 改成按 slot 判定（MOR-5291）、tx-state critical 集合清空
+    （MOR-4456）。我方工装复跑：3.6.5 通过（12.6s 开门）、**3.6.7 亦通过且更快
+    （2.52 / 3.03 / 7.77s，0 条卡住）**。两条回帖已于 2026-12-22 发送：
+    `#4352` comment `7955992098`、`#4340` comment `7955993115`。
+    **对外承诺过的事（别忘）**：① 按上游要求**暂不提 PR**；② 进 rigplane 的代码
+    一律从 **MIT 的 rsba1-core** 出，AGPL 主仓不外灌，工装若被吸收按 MIT 提供；
+    ③ MCP 适配层按他们四个条件做（optional extra / 只走既有 command path /
+    工具表由 capabilities 派生 / 无真机测试），**代码落 rsba1-core 不是本仓**；
+    ④ 逆向 Icom 的可执行依赖逐步清零，从"使用"转"参考"。详见
+    `docs/upstream-rigplane-issue.md` 末尾两节。
 2. **WO-274 阶段二 PWA**（apps/web，消费本仓总线；主路 E1′，退路 E3 Kotlin）——**待师傅点头**。
 3. ~~**WASAPI 采集丢样**（44–57% 样本预算）~~ → **2026-10-30 定案：不是丢样**。
    带时间戳探针实测：首帧回调在 0.44–0.51 s 才到（WASAPI 共享模式初始化），
