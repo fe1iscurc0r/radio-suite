@@ -168,6 +168,13 @@ inline QString styleSheet() {
   s += "QPushButton:disabled{color:" + qss(faint()) + ";border-color:" + qss(line()) +
        ";background:" + qss(QColor(0x18, 0x1B, 0x20)) + ";}";
 
+  // 竖轨导航（手机左窄轨，P4）：图标在上文字在下，选中用强调色淡底
+  s += "QToolButton{background:transparent;border:1px solid transparent;border-radius:" + r +
+       "px;color:" + qss(dim()) + ";padding:2px;}";
+  s += "QToolButton:checked{background:" + qss(accentDim()) + ";color:" + qss(accent()) +
+       ";border-color:" + qss(accentLine()) + ";}";
+  s += "QToolButton:pressed{background:" + qss(raised()) + ";}";
+
   // 输入域
   s += "QLineEdit,QPlainTextEdit,QTextEdit{background:" + qss(field()) +
        ";border:1px solid " + qss(line2()) + ";border-radius:" + r + "px;color:" +

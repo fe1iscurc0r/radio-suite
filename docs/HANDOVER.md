@@ -1040,6 +1040,16 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
   inline，移动不引入任何链接依赖。
   验证：桌面构建 0 error、ctest **372/372**；Android 交叉构建 0 error
   （`libradio_logbook.a` 与 `libradio-suite_arm64-v8a.so` 均重新链上）。
+- **UI 重设计 P4-a（2026-12-22，手机端左窄轨导航）**：手机横屏原来底部一排 6 个
+  44dp 文字页签占掉整条高度（可用高只有 376dp）。改成**左侧 62dp 竖轨**：
+  `QToolButton` + `ToolButtonTextUnderIcon`（图标在上文字在下）、6×50dp 命中区、
+  `theme.h` 新增 `QToolButton` 规则（透明底 / 选中 `accentDim` 淡底 + 青色文字）、
+  `icons.h` 补 `mode`（正弦波）与 `panel`（四宫格）两个图标——首版用了这两个名字但
+  icons.h 里没有，`svgSource` 落到兜底空心圆，真机一眼看出"制式和面板图标一样"。
+  实测：底部 44dp 让给瀑布，竖轨 6 项图标清晰可辨、选中态正常、无裁切。
+  同时把瀑布右上两行说明的底衬 alpha 130→190（上一版谱线还能透出来）。
+  验证：桌面 0 error + ctest 372/372；Android 原生构建 0 error；K40 装机截图复核。
+  **未做**：抽屉（点「调谐/制式」滑出右侧抽屉）——仍在页签内切换，属于 P4-b。
 - **CI 挂死教训（#97）**：新增地图用例触发真实 OSM 瓦片请求，把 Windows 的 Test 步骤
   挂死 55 分钟（同仓其它 run 正常，故不是 runner 抖动）。正解是用本仓既有
   `RADIO_SUITE_APRS_TILES=off` kill switch；**测试一律不许碰外网**。

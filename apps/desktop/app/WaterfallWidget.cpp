@@ -456,7 +456,7 @@ void WaterfallWidget::paintGL() {
   }
   // 右上角两行说明都压在频谱描迹上，先垫一块半透明底再写字（dB 左边那列
   // 早就有底衬，这两行漏了 —— 手机截图上是"数字糊成一团"）。
-  p.fillRect(QRect(w - 100, 4, 96, 18), QColor(0, 0, 0, 130));
+  p.fillRect(QRect(w - 100, 4, 96, 18), QColor(0, 0, 0, 190));
   p.drawText(w - 96, 6, 90, 14, Qt::AlignRight | Qt::AlignVCenter,
              rf_center_hz_ > 0.0 ? "频率 MHz" : "音频偏移 kHz");
 
@@ -491,7 +491,7 @@ void WaterfallWidget::paintGL() {
     const double per_bin_khz = sample_rate_hz_ / bins / 1000.0;
     const double kpx = per_bin_khz * bins /
                        (std::max(1, w) * static_cast<double>(zoom_hi_ - zoom_lo_));
-    p.fillRect(QRect(w - 344, 20, 340, 18), QColor(0, 0, 0, 130));  // 同上：先垫底
+    p.fillRect(QRect(w - 344, 20, 340, 18), QColor(0, 0, 0, 190));  // 同上：先垫底
     p.setPen(radio::app::theme::specAxis());
     p.drawText(w - 340, 22, 336, 14, Qt::AlignRight | Qt::AlignVCenter,
                QString("%1 %2 kHz/点 · %3 kHz/px")
