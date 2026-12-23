@@ -3,6 +3,8 @@
 // 师傅自有软件）：TQSL 查找表 / 签名参数 / multipart 上传构造逐项对齐。
 #include "logbook/lotw_upload_dialog.h"
 
+#include "ui_common/theme.h"
+
 #include <QDir>
 #include <QFileDialog>
 #include <QFile>
@@ -62,7 +64,10 @@ LotwUploadDialog::LotwUploadDialog(HamLogDb& db, QWidget* parent)
   root->addLayout(form);
 
   upload_btn_ = new QPushButton("签名并上传（TQSL → LoTW）", this);
-  upload_btn_->setStyleSheet("QPushButton { background: #1565c0; color: white; }");
+  // 主操作按钮走强调色（原来写死 #1565c0 蓝，与全局主题各跑一套）
+  upload_btn_->setStyleSheet(QString("QPushButton { background: %1; color: %2; }")
+                                 .arg(radio::app::theme::qss(radio::app::theme::accent()),
+                                      radio::app::theme::qss(radio::app::theme::accentInk())));
   connect(upload_btn_, &QPushButton::clicked, this, &LotwUploadDialog::onUpload);
   root->addWidget(upload_btn_);
 

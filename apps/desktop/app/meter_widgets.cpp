@@ -8,7 +8,7 @@
 #include <cmath>
 
 #include "app/smeter_scale.h"
-#include "app/theme.h"
+#include "ui_common/theme.h"
 #include "app/touch_dialog.h"
 
 namespace {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "app/wsjtx_panel.h"
 
-#include "app/theme.h"
+#include "ui_common/theme.h"
 
 #include <QColor>
 #include <QDateTime>

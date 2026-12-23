@@ -975,7 +975,8 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
      `mode_buttons.cpp`、`touch_dialog.cpp`、`wsjtx_panel/ft8_panel/sstv_dialog/voice_memory/`
      `repeater_dialog/satellite_panel/set_mode_dialog/connect_dialog/memory_channel/`
      `cw_keyer/dtmf_dialog/audio_dialog/aprs_panel/sidecar_dialog/frequency_keypad/kanban_panel`
-     —— 全仓 `setStyleSheet` 里只剩 `apps/desktop/logbook/` 两处未收（见下"遗留"）。
+      —— 当时剩 `apps/desktop/logbook/` 两处未收；**2026-12-22 已全部收完，
+      现在 `apps/desktop` 下 `setStyleSheet` 里的硬编码色为 0**（见下方 theme 迁移）。
      为此加了 `qssDim/qssAccent/qssRx/qssTx/qssWarn/qss*B` 等现成串，调用点只问角色不问色值。
   4. **`touch::touchEnabled()` 从头文件的私有状态提为公开 API**：theme 的尺度（控件高/字号/
      滚动条粗细）必须和 `fitDialog` 用同一个判据，否则会出现"对话框按手机适配、
@@ -1024,9 +1025,21 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
   验证：桌面构建 0 error、ctest **372/372**；PrintWindow 截图复核三区无裁切（检查器右边距正常、
   各组按钮完整、频段两行完整）；Android 原生构建 + APK 装机运行无回归（S 表细条、青色描迹、
   navy 瀑布、页签青色高亮）。
-  **P3 遗留**：① 手机端 P4（左窄轨 + 抽屉）未做，手机仍是底部 6 页签；② 手机频谱页两处
-  小瑕疵（瀑布底部横轴数字下半截被切、右上 `RBW 0.? kHz/点` 文字重叠）本轮之前就存在，未动；
-  ③ 应用图标/启动图未做；④ logbook 两处硬编码色未收。
+   **P3 遗留**：① 手机端 P4（左窄轨 + 抽屉）未做，手机仍是底部 6 页签；
+   ② ~~手机频谱页两处小瑕疵（瀑布底部横轴数字下半截被切、右上 `RBW 0.? kHz/点`
+   文字重叠）~~ → **已在 #107 修**（刻度盒 `height()-6`+14 溢出 8px 改 `height()-16`；
+   RBW/单位两行补底衬并改用 `theme::specAxis()`），但**真机截图待设备重新授权后补**；
+   ③ 应用图标/启动图未做；④ ~~logbook 两处硬编码色未收~~ → 见下条。
+- **theme 迁到 ui_common（2026-12-22，收掉 ④）**：`app/theme.h` → `ui_common/theme.h`
+  （`git mv` + 23 处 include 改名 + 3 处注释路径），随后 `hamlog_workbench.cpp:118`、
+  `lotw_upload_dialog.cpp:65` 接入令牌——**`apps/desktop` 下 `setStyleSheet` 的硬编码色
+  现在为 0**。为什么必须移动而不是让 logbook 直接 include：`logbook` 与 `ui_common` 的
+  CMake 本来就把 `${CMAKE_SOURCE_DIR}/apps/desktop` 挂成 PUBLIC include 路径，直接
+  include `app/theme.h` 技术上编得过——但 `ui_common/CMakeLists.txt` 写明了它存在的理由
+  就是"避免 logbook 反向依赖 app 的头文件"，所以令牌的家在 ui_common。theme 仍是纯头文件
+  inline，移动不引入任何链接依赖。
+  验证：桌面构建 0 error、ctest **372/372**；Android 交叉构建 0 error
+  （`libradio_logbook.a` 与 `libradio-suite_arm64-v8a.so` 均重新链上）。
 - **CI 挂死教训（#97）**：新增地图用例触发真实 OSM 瓦片请求，把 Windows 的 Test 步骤
   挂死 55 分钟（同仓其它 run 正常，故不是 runner 抖动）。正解是用本仓既有
   `RADIO_SUITE_APRS_TILES=off` kill switch；**测试一律不许碰外网**。

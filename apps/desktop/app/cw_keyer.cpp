@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "app/cw_keyer.h"
 
-#include "app/theme.h"
+#include "ui_common/theme.h"
 
 #include "app/touch_dialog.h"
 

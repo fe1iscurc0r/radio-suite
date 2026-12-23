@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// radio-suite · app/theme.h — 视觉令牌（唯一口径）
+// radio-suite · ui_common/theme.h — 视觉令牌（唯一口径）
 //
 // 这里放的是**颜色与尺度的语义名**，不是十六进制常量堆：任何控件要上色，
 // 只能问"我是什么角色"（背景 / 面板 / 描边 / 主文本 / 强调 / 发射 / 接收 / 告警），

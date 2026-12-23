@@ -1,5 +1,5 @@
 #include "app/MainWindow.h"
-#include "app/theme.h"
+#include "ui_common/theme.h"
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // radio-suite · app/MainWindow_panels.cpp — MainWindow 桌面 UI 构建域（同一类的第二实现文件）：
 // 连接对话框 / 桌面一屏两列布局 / APRS·WSJT-X·FT8 面板对象与接线 / LCD 频率带 / 大按键列 / HamLog 融合区。

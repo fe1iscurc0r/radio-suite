@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "app/repeater_dialog.h"
 
-#include "app/theme.h"
+#include "ui_common/theme.h"
 
 #include <QComboBox>
 #include <QDialogButtonBox>

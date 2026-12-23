@@ -2,7 +2,7 @@
 #include "app/WaterfallWidget.h"
 
 #include "app/spectrum_axis.h"
-#include "app/theme.h"
+#include "ui_common/theme.h"
 
 #include <QColor>
 #include <QDateTime>
