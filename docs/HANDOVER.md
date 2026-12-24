@@ -1162,9 +1162,12 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
     与目录比对：335 条命中、0 缺失。v1 有意不覆盖：带 `%1` 的运行期状态/错误串、说明长段。
     桌面实拍：中文模式照旧；英文模式主界面基本全译（仅语言开关「中文」与瀑布图绘制文字
     等少数剩余）。
-  - 回归：`radio_ui_tests` 新增 i18n 6 例，全量 ctest **378/378**。安卓 APK 已编出
-    （`build-android693/.../release/android-build-release-unsigned.apk`，31.2 MB，未签名），
-    **真机未验**（当时 adb 无设备）。
+  - 回归：`radio_ui_tests` 新增 i18n 6 例，全量 ctest **378/378**。
+  - 真机验证（2026-12-24，Redmi K40，Qt 6.9.3 APK 重签 debug 证书后 `adb install -r`）：
+    中文界面点左窄轨底部「EN」→ 侧栏/顶栏/菜单全变英文、开关变「中文」；点回「中文」→
+    全部还原；杀进程重启后仍为中文（`ui/lang` 持久化生效）。左窄轨 6 个标签
+    （频谱/调谐/制式/面板/日志/卫星）来自 `QStringList tabs{...}` 动态取值，首版目录
+    漏收（真机才发现），已补进目录（350 条）。**注意**：改完要重编 APK 才会进包。
   - 另清掉了 `build/tests`、`build/apps/desktop/app` 下 10-30/11-09 的 windeployqt 残留
     （Qt6*.dll + 只含 qwindows 的 platforms/），它让 offscreen 用例弹平台插件模态框卡死，
     见 §7-26。
