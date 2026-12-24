@@ -256,6 +256,10 @@ if(BUILD_GUI AND TARGET radio::ui_common)
   add_executable(radio_ui_tests
     test_dialogs.cpp
     test_mode_buttons.cpp
+    # R9：i18n 目录 + 控件树重译回归
+    test_i18n.cpp
+    "${CMAKE_SOURCE_DIR}/apps/desktop/app/i18n.cpp"
+    "${CMAKE_SOURCE_DIR}/apps/desktop/app/i18n_catalog.cpp"
     test_signal_workbench.cpp
     test_scanner_workbench.cpp
     # W7.5a：rigplane sidecar 生命周期（假 /healthz 用 QTcpServer 现搭）

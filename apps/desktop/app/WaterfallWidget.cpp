@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "app/WaterfallWidget.h"
+#include "app/i18n.h"
 
 #include "app/spectrum_axis.h"
 #include "ui_common/theme.h"
@@ -458,7 +459,7 @@ void WaterfallWidget::paintGL() {
   // 早就有底衬，这两行漏了 —— 手机截图上是"数字糊成一团"）。
   p.fillRect(QRect(w - 100, 4, 96, 18), QColor(0, 0, 0, 190));
   p.drawText(w - 96, 6, 90, 14, Qt::AlignRight | Qt::AlignVCenter,
-             rf_center_hz_ > 0.0 ? "频率 MHz" : "音频偏移 kHz");
+             radio::app::I18n::t(rf_center_hz_ > 0.0 ? "频率 MHz" : "音频偏移 kHz"));
 
   // ---- P1-b 可读性层（与 OnAir 基线对比后补的六件）----
   // 区带几何与 paintGL 的 NDC 约定同源：谱线 0.34..0.96，瀑布 0.30..-1

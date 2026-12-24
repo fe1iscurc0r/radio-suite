@@ -7,6 +7,7 @@
 
 #include "app/MainWindow.h"
 #include "app/launch_config.h"
+#include "app/i18n.h"
 #include "session/session.h"
 #include "app/touch_dialog.h"
 #include "ui_common/app_settings.h"
@@ -25,6 +26,10 @@ int main(int argc, char* argv[]) {
   // 启动即应用持久化的字体与代理（原版 FontManager/ProxyManager 语义）
   radio::ui::FontSettingsDialog::applySaved();
   radio::ui::ProxySettingsDialog::applySaved();
+
+  // R9：恢复持久化语言（ui/lang）并装全局事件过滤器——任何顶层窗口 Show 时
+  // 自动套用当前语言，后建的对话框无需逐个接线。
+  radio::app::I18n::instance().install();
 
   QCommandLineParser cli;
   cli.setApplicationDescription(

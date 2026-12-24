@@ -3,6 +3,7 @@
 // 手机分页布局 + 桌面/手机共用的调谐台/频段/双 VFO/制式/开关/记忆/音频行控件构造。
 
 #include "app/MainWindow.h"
+#include "app/i18n.h"
 #include "app/icons.h"
 #include "ui_common/theme.h"
 
@@ -481,6 +482,22 @@ void MainWindow::buildAndroidUi() {
       group->addButton(b, i);
       rail->addWidget(b);
     }
+    // R9：语言开关（窄轨尾部）。文本恒为目标语言名（EN / 中文），不在字典里，
+    // 控件树重译对它是无操作，自己监听 languageChanged 刷新。
+    auto* lang_btn = new QToolButton(central);
+    lang_btn->setFixedSize(62, 50);  // ≥48dp 触控下限
+    lang_btn->setToolTip(QStringLiteral("语言 / Language"));
+    auto sync_lang_btn = [lang_btn] {
+      lang_btn->setText(radio::app::I18n::instance().lang() == radio::app::I18n::En
+                            ? QStringLiteral("中文")
+                            : QStringLiteral("EN"));
+    };
+    sync_lang_btn();
+    connect(lang_btn, &QToolButton::clicked, this,
+            [] { radio::app::I18n::instance().toggle(); });
+    connect(&radio::app::I18n::instance(), &radio::app::I18n::languageChanged, this,
+            [sync_lang_btn](radio::app::I18n::Lang) { sync_lang_btn(); });
+    rail->addWidget(lang_btn);
       rail->addStretch(1);
       body->addLayout(rail);
       body->addWidget(pages_, 1);
@@ -550,7 +567,7 @@ QWidget* MainWindow::buildDeckWidget(QWidget* parent, bool stacked) {
     connect(btn, &QPushButton::clicked, this, [this, idx] {
       for (int j = 0; j < static_cast<int>(step_btns_.size()); ++j)
         step_btns_[static_cast<size_t>(j)]->setChecked(j == idx);
-      step_label_->setText(QString("步进 %1").arg(stepCaption(kSteps[idx])));
+      step_label_->setText(radio::app::I18n::t("步进 %1").arg(stepCaption(kSteps[idx])));
     });
     step_btns_.push_back(btn);
     step_row->addWidget(btn);
@@ -593,7 +610,7 @@ QWidget* MainWindow::buildDeckWidget(QWidget* parent, bool stacked) {
   deck_lay->addLayout(knob_col, 1);
   // 标签只留数字：这行在抽屉（340dp）里是全 deck 最宽的控件，原来的
   // 「步进 1 kHz（旋钮 / ▼▲ 每格）」实测 455px，会把抽屉撑破；用法提示进 tooltip
-  step_label_->setText(QString("步进 %1").arg(stepCaption(kSteps[kDefaultStep])));
+  step_label_->setText(radio::app::I18n::t("步进 %1").arg(stepCaption(kSteps[kDefaultStep])));
   step_label_->setToolTip("旋钮拖动或滚轮 / ▼▲ 每格 = 当前步进");
   return deck;
 }

@@ -9,6 +9,7 @@
 #include "app/cw_keyer.h"
 #include "app/dtmf_dialog.h"
 #include "app/ft8_panel.h"
+#include "app/i18n.h"
 #include "app/icons.h"
 #include "app/kanban_panel.h"
 #include "app/memory_channel.h"
@@ -97,6 +98,24 @@ void MainWindow::buildDesktopUi() {
   conn_btn->setMinimumSize(88, 40);
   connect(conn_btn, &QPushButton::clicked, this, &MainWindow::openConnectDialog);
   top->addWidget(conn_btn);
+
+  // R9：语言开关。按钮文本永远是「对方语言名」（EN / 中文），不在字典里，
+  // 所以控件树重译对它是无操作——自己监听 languageChanged 刷新即可。
+  auto* lang_btn = new QPushButton(central);
+  lang_btn->setMinimumSize(64, 40);
+  lang_btn->setToolTip(QStringLiteral("语言 / Language"));
+  auto sync_lang_btn = [lang_btn] {
+    lang_btn->setText(radio::app::I18n::instance().lang() == radio::app::I18n::En
+                          ? QStringLiteral("中文")
+                          : QStringLiteral("EN"));
+  };
+  sync_lang_btn();
+  connect(lang_btn, &QPushButton::clicked, this,
+          [] { radio::app::I18n::instance().toggle(); });
+  connect(&radio::app::I18n::instance(), &radio::app::I18n::languageChanged, this,
+          [sync_lang_btn](radio::app::I18n::Lang) { sync_lang_btn(); });
+  top->addWidget(lang_btn);
+
   root->addLayout(top, 0);
 
   // ---- 主体三区（SDR++ 口径）：左=模块列｜中=仪表+瀑布+频段｜右=检查器 ----
