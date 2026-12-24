@@ -9,6 +9,7 @@
 
 #include "app/aprs_panel.h"
 #include "app/ft8_panel.h"
+#include "app/i18n.h"
 #include "app/meter_widgets.h"
 #include "app/network_audio.h"
 #include "app/satellite_tracker.h"
@@ -332,7 +333,7 @@ void MainWindow::syncTogglesFromState(const radio::core::RadioState& s) {
         static_cast<uint8_t>(s.tone_squelch));
     if (tone) rpt += QString(" [%1]").arg(radio::core::civ::toneSquelchName(*tone));
   }
-  repeater_btn_->setText(rpt);
+  repeater_btn_->setText(radio::app::I18n::t(rpt));
   const auto rb = [](QPushButton* b, bool on) { QSignalBlocker g(b); b->setChecked(on); };
   rb(rit_btn_, s.rit);
   rb(dtx_btn_, s.dtx);
@@ -366,7 +367,7 @@ void MainWindow::refreshState() {
                               .arg(s.offset_hz / 1000.0, 0, 'f', 1));
   } else {
     tx_label_->setText(QString("TX = %1 MHz").arg(tx_hz / 1e6, 0, 'f', 6));
-    tx_label_->setToolTip("同频（simplex）：收发同频");
+    tx_label_->setToolTip(radio::app::I18n::t("同频（simplex）：收发同频"));
   }
 #ifdef Q_OS_ANDROID
   // 手机顶栏只给双频（DUP±）留位置：simplex 时「TX = RX」不携带信息，

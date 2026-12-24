@@ -1144,6 +1144,31 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
   issue 评论需另纸批准）。
 - **回滚点**：本段合并前 main = `28405af`。
 
+- **2026-12-24 R9：中英文切换（i18n）**：UI 全是手写构造 + 650 余处中文字面量，不做逐点
+  tr()/lupdate 大改写，改走「控件树重译」：
+  - `app/i18n.h/.cpp`（I18n 单例）+ `i18n_catalog.cpp`（中→英目录，346 条）：
+    `applyTree()` 遍历顶层窗口的 QLabel / QAbstractButton / QAction / QGroupBox /
+    QLineEdit 占位符 / QTabWidget / QComboBox / QTableWidget 表头，命中字典就换成英文，
+    中文原文记在控件动态属性 `_i18nZh` 里，切回中文精确还原；程序中途 `setText` 改写
+    成另一条字典文案则跟随新锚点（`tests/test_i18n.cpp` 6 个用例钉住）。
+  - `main.cpp` 调 `I18n::instance().install()`：启动读 `ui/lang`（缺省 zh），并挂
+    qApp 级事件过滤器——任何顶层窗口/对话框 Show 时自动套当前语言（后建对话框天然覆盖）。
+  - 开关：桌面顶栏「连接…」右侧按钮、安卓左窄轨末端按钮，文本恒为对方语言名（EN / 中文），
+    故意不进字典；`setLang()` 写 `app_settings` 的 `ui/lang` 并对全部顶层立即重译。
+  - 运行期动态文案在调用点过 `I18n::t()`：`syncTogglesFromState()` 的中继入口钮（`rpt`）、
+    旋钮「步进 %1」、瀑布图 QPainter 绘的「音频偏移 kHz」。**模板要先译再 `.arg()`**
+    （把已经 arg 出来的结果拿去查表必空——踩过一次）。
+  - 对账：`tools/i18n_check.py` 重新提取静态可见文案（含 `makeBigButton`/`add_group`）
+    与目录比对：335 条命中、0 缺失。v1 有意不覆盖：带 `%1` 的运行期状态/错误串、说明长段。
+    桌面实拍：中文模式照旧；英文模式主界面基本全译（仅语言开关「中文」与瀑布图绘制文字
+    等少数剩余）。
+  - 回归：`radio_ui_tests` 新增 i18n 6 例，全量 ctest **378/378**。安卓 APK 已编出
+    （`build-android693/.../release/android-build-release-unsigned.apk`，31.2 MB，未签名），
+    **真机未验**（当时 adb 无设备）。
+  - 另清掉了 `build/tests`、`build/apps/desktop/app` 下 10-30/11-09 的 windeployqt 残留
+    （Qt6*.dll + 只含 qwindows 的 platforms/），它让 offscreen 用例弹平台插件模态框卡死，
+    见 §7-26。
+
 
 ## 7. 已知坑（省接手人时间）
 
@@ -1252,6 +1277,17 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
 23. **FetchContent 的 git clone 在这台机上要先设 `HTTPS_PROXY`**（2026-12-17）：新 worktree 首次 configure 拉 Catch2/pocketfft 直接 `fatal: unable to access`——git 不走系统代理，而 REST 通道（.NET）走。设 `$env:HTTPS_PROXY='http://127.0.0.1:7890'` 后 configure 一次过。这与推送时的 `-c http.proxy` 是两件事：前者影响 FetchContent，后者只影响 `git push/fetch`。
 24. **驱动 QNAM / QTimer 的测试必须先拿 app 实例**（2026-12-17，`test_sidecar_engine.cpp`）：本仓测试靠 `qtTestGuiApp()` 复用同一 `QApplication`。少了它，`QTcpServer::listen()` 成功、请求也发得出，但 `QNetworkReply::finished` 与 `QTimer` 超时**一个都不触发**，症状是"每个 `waitUntil` 都耗尽超时"，极易误判成实现 bug。纯函数用例不需要；一旦碰网络或定时器就必须加。
 25. **Qt socket 不能随手丢进裸 `std::thread` 里当服务端/客户端跑**（2026-11-30 踩穿）：线程没有 QEventDispatcher 时，`QTcpServer` 在 `listen()` 阶段建的 `QSocketNotifier` 会失效——客户端 TCP 已 `connect` 成功，服务端 `newConnection` 永不触发；即便补一个 0 ms `QEventLoop` 预热把 accept 救活，工作线程里的写缓冲仍可能不落地（对端 3 s 收不到 12 字节）。正解是**异步 open + 单线程 `processEvents` 泵**（`RtlTcpSource` 即此形态：open 只发起连接，RTL0 握手在事件循环里完成并 emit `opened()`），测试与产品同用一个线程模型。另：带消费语义的 `pumpUntil` 谓词在循环判定后不要再多调一次（会把已排空的 `readBlock()` 调成假阴性）。
+26. **build 目录里的 windeployqt 残留会截胡 Qt 插件路径**（2026-12-24 踩）：`build/tests/`
+    或 `build/apps/desktop/app/` 下若留着旧的 `Qt6*.dll` + `platforms/qwindows.dll`
+    （只有 windows 一个插件），exe 会从**自己所在目录**解析 Qt 前缀，`QT_QPA_PLATFORM=offscreen`
+    的用例（`test_launch_config.cpp` 等）直接弹「no Qt platform plugin could be initialized」
+    模态框并卡住（ctest 里表现为某些 UI 用例耗时 140 s 或整轮挂死，还会刷一屏弹窗）。
+    验证/恢复：`QT_DEBUG_PLUGINS=1` 看它扫的是哪条 `platforms` 路径；删掉 build 下的
+    `Qt6*.dll` 与 `platforms/` 残留即恢复（CI 无残留所以一直绿）。
+27. **Catch2 `TEST_CASE` 名必须 ASCII**（踩了两遍：本仓 `test_launch_config.cpp:48` 已记）：
+    中文用例名会让 `catch_discover_tests` 生成的过滤器经 ctest 传参时被控制台代码页破坏，
+    报 `No test cases matched`——中文放 SECTION/注释，不放名字。
+
 ## 8. 工单脉络
 
 | 单 | 主题 | 交付 |
