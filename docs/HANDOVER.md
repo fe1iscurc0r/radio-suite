@@ -1211,6 +1211,25 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
     本机 ctest 378/378。
   - `.gitignore` 收编 `.qoder/`、`.qoder-input-images/`、`_dbg-shots/`；
     ci.yml 加 `timeout-minutes: 45`（macOS 一轮实测 ~36 分钟，挂死不再白烧配额）。
+- **2026-12-25 R10：手机端「划不动」排查与列表滚动修复**：
+  - 实测结论：**调谐抽屉 VDS 拖滚正常**（静态带基线 0 / 滑动后 2803 采样点变化）；
+    「日志页划不动」是**误报**——`refreshQsoList` 只显 `recent(8)`，8 行不溢出，
+    本就没有可滚量。面板页同理（5 行刚好一屏）。
+  - 真隐患与修复：① **卫星/日志页没套 `wrapScroll`**——星历缓存一多（过境表 20+ 行）
+    页面必撑破 376dp 屏且无法滚 → 两页补套；② **P375 摘掉全局 QScroller 后，
+    item view（对话框长列表、解码表、亚音下拉弹窗）触摸流没人接** →
+    新增 `app/touch_scroll.{h,cpp}`：qApp 级过滤器，item view `Show` 时给 viewport
+    抓 `QScroller::TouchGesture`（Android 触摸不合成鼠标事件，`LeftMouseButtonGesture`
+    在真机收不到事件——桌面单测过但真机无效，踩过）；桌面不装（install 有
+    `Q_OS_ANDROID` 门），grant 本身双平台可测（`_tsGot` 属性记 grabGesture 返回值）。
+  - 实现搬 `radio_ui_common`（同 i18n）；`test_i18n.cpp` 加 touch scroll 用例，
+    全量 ctest **380/380**。
+  - **真机未闭环项**：亚音下拉/解码表这类「必然溢出」的列表滚动，本机造不出数据
+    （TLE 拉取网络不通、WSJT-X 无源）。机制有单测 + 抽屉 VDS 实测背书；下次有真数据
+    时点一次长列表即可销账。
+  - 顺带：手机 Log.db 被塞了 30 条 BG5T 测试 QSO（验证 recent(8) 用），下次真机
+    使用前建议清掉：`su -c 'rm /data/data/org.radiosuite.app/files/HamLog/Log.db'`。
+
 
 
 ## 7. 已知坑（省接手人时间）

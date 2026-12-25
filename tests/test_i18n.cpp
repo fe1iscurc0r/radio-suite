@@ -4,7 +4,9 @@
 #include <QEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QPushButton>
+#include <QScroller>
 #include <QSettings>
 #include <QTabWidget>
 #include <QTemporaryDir>
@@ -16,6 +18,7 @@
 #include <catch2/catch_all.hpp>
 
 #include "app/i18n.h"
+#include "app/touch_scroll.h"
 #include "qt_test_gui_app.h"
 #include "ui_common/app_settings.h"
 
@@ -180,4 +183,24 @@ TEST_CASE("i18n persistence: setLang writes ui/lang") {
   CHECK(radio::ui::appSettings().value("ui/lang").toString() == QStringLiteral("en"));
   i.setLang(I18n::Zh);
   CHECK(radio::ui::appSettings().value("ui/lang").toString() == QStringLiteral("zh"));
+}
+
+TEST_CASE("touch scroll: grant attaches gesture once") {
+  ensureTestEnv();
+  QListWidget list;
+  for (int i = 0; i < 50; ++i) list.addItem(QStringLiteral("row %1").arg(i));
+  list.show();
+  QCoreApplication::processEvents();
+  QWidget* vp = list.viewport();
+  auto grabbed = [vp] {
+    return QScroller::hasScroller(vp) && vp->property("_tsGot").toInt() != 0;
+  };
+  vp->setProperty("_tsGrab", false);
+  radio::app::grantTouchScroll(&list);
+  CHECK(grabbed());
+  radio::app::grantTouchScroll(&list);  // 幂等：不重复抓
+  CHECK(grabbed());
+  QWidget plain;
+  radio::app::grantTouchScroll(&plain);  // 非 item view：安全无操作
+  list.hide();
 }

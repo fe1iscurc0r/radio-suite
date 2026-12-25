@@ -348,7 +348,9 @@ void MainWindow::buildAndroidUi() {
     createQsoWidgets(page, [entry](QWidget* w) { entry->addWidget(w); });
     lay->addLayout(entry);
     wireHamlogPanels();
-    pages_->addWidget(page);
+    // R10：日志页也套滚动——QSO 列表虽只显 8 条，但小屏/横屏键盘弹出时
+    // 录入行会被裁；套了滚动才有退路。
+    pages_->addWidget(wrapScroll(page));
   }
 #endif
 
@@ -389,7 +391,8 @@ void MainWindow::buildAndroidUi() {
               tr->start(panel->currentTle(), panel->station(),
                         panel->nominalDownlinkHz());
             });
-    pages_->addWidget(page);
+    // R10：星历缓存 + 过境表一多就撑破 376dp 屏——卫星页必须套滚动
+    pages_->addWidget(wrapScroll(page));
   }
 
   // ---- 抽屉（P4-b）：调谐 / 制式的宿主。覆盖在页面右侧 340dp，
