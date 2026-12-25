@@ -1172,6 +1172,24 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
     （Qt6*.dll + 只含 qwindows 的 platforms/），它让 offscreen 用例弹平台插件模态框卡死，
     见 §7-26。
 
+- **2026-12-24 发布签名 + macOS flake 根治**：
+  - **release keystore**（仓外，换机必须带走备份，丢了就没法给已装用户升级）：
+    `%USERPROFILE%\.android\radio-suite-release.keystore`（alias `radio-suite-release`，
+    RSA2048，30 年，SHA-256 指纹 `eec1a061…174479c`）+ 同目录 `radio-suite-release.password.txt`。
+    签包一条命令：`powershell -ExecutionPolicy Bypass -File tools/sign_apk.ps1 <unsigned.apk>`
+    （zipalign -p 4 → apksigner v3 → verify；密码走 `RS_KS_PASS` 环境变量或密码文件）。
+    debug 与 release 签名互斥：手机上装过 debug 版要先 `adb uninstall`（会清应用设置）。
+    已签包 `apksigner verify` 通过；**真机冒烟未做**（出包当天手机从 adb 掉线），
+    回来后：uninstall debug → install release-signed → 起界面 → 切一次语言。
+  - **macOS CI 老 flake 定案**：`test_sidecar_engine.cpp`「missing program fails fast」
+    赌的是 `start()` 同步判死——Windows 的 QProcess 同步置 `FailedToStart`，
+    macOS/Linux 走事件循环异步派发 → 状态停在 Starting(1)，`REQUIRE` 红。
+    修：`errorOccurred` 里 `FailedToStart` 时清 `owns_proc_` + 停探测定时器（对齐同步
+    路径语义），测试补 `qtTestGuiApp()` 并把同步断言换成 `waitUntil` 兜底（见 §7-28）。
+    本机 ctest 378/378。
+  - `.gitignore` 收编 `.qoder/`、`.qoder-input-images/`、`_dbg-shots/`；
+    ci.yml 加 `timeout-minutes: 45`（macOS 一轮实测 ~36 分钟，挂死不再白烧配额）。
+
 
 ## 7. 已知坑（省接手人时间）
 
@@ -1290,6 +1308,10 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
 27. **Catch2 `TEST_CASE` 名必须 ASCII**（踩了两遍：本仓 `test_launch_config.cpp:48` 已记）：
     中文用例名会让 `catch_discover_tests` 生成的过滤器经 ctest 传参时被控制台代码页破坏，
     报 `No test cases matched`——中文放 SECTION/注释，不放名字。
+28. **QProcess 启动失败在 macOS/Linux 是异步的**（2026-12-24 定案 macOS flake）：
+    `proc.start()` 后立刻读 `proc.error()` 判 `FailedToStart` 只在 Windows 成立；
+    Unix 系要等事件循环派发 `errorOccurred`。测试里凡「启动不存在的程序应立刻判死」
+    的断言必须 `waitUntil` 兜底 + 有 app 实例；实现里异步路径记得清所有权、停定时器。
 
 ## 8. 工单脉络
 
