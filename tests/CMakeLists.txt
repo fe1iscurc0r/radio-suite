@@ -139,9 +139,10 @@ if(BUILD_GUI AND TARGET radio::aprs_db)
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/aprs_messages_dialog.cpp"
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/aprs_rf.cpp"
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/touch_dialog.cpp")
-  target_link_libraries(radio_aprs_ui_tests PRIVATE
-    radio::aprs_db
-    Qt6::Widgets
+    target_link_libraries(radio_aprs_ui_tests PRIVATE
+        radio::aprs_db
+        radio::ui_common
+        Qt6::Widgets
     Qt6::Network
     Qt6::Sql
     Catch2::Catch2WithMain)
@@ -167,9 +168,10 @@ if(BUILD_GUI)
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/keep_alive.cpp"
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/wsjtx_panel.cpp"
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/touch_dialog.cpp")
-  target_link_libraries(radio_wsjtx_ui_tests PRIVATE
-    radio::wsjtx
-    Qt6::Widgets
+    target_link_libraries(radio_wsjtx_ui_tests PRIVATE
+        radio::wsjtx
+        radio::ui_common
+        Qt6::Widgets
     Qt6::Network
     Catch2::Catch2WithMain)
   target_include_directories(radio_wsjtx_ui_tests PRIVATE
@@ -197,9 +199,10 @@ if(BUILD_GUI)
   add_executable(radio_ft8_ui_tests
     test_ft8_ui.cpp
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/ft8_panel.cpp")
-  target_link_libraries(radio_ft8_ui_tests PRIVATE
-    radio::ft8_codec
-    Qt6::Widgets
+    target_link_libraries(radio_ft8_ui_tests PRIVATE
+        radio::ft8_codec
+        radio::ui_common
+        Qt6::Widgets
     Catch2::Catch2WithMain)
   target_include_directories(radio_ft8_ui_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -256,10 +259,8 @@ if(BUILD_GUI AND TARGET radio::ui_common)
   add_executable(radio_ui_tests
     test_dialogs.cpp
     test_mode_buttons.cpp
-    # R9：i18n 目录 + 控件树重译回归
+    # R9：i18n 目录 + 控件树重译回归（实现经 radio::ui_common 链接提供）
     test_i18n.cpp
-    "${CMAKE_SOURCE_DIR}/apps/desktop/app/i18n.cpp"
-    "${CMAKE_SOURCE_DIR}/apps/desktop/app/i18n_catalog.cpp"
     test_signal_workbench.cpp
     test_scanner_workbench.cpp
     # W7.5a：rigplane sidecar 生命周期（假 /healthz 用 QTcpServer 现搭）
@@ -309,6 +310,7 @@ if(BUILD_GUI AND TARGET radio::ui_common)
     radio::dsp
     radio::iq
     radio::aprs_db
+    radio::ui_common
     Qt6::Widgets
     Qt6::Network
     Catch2::Catch2WithMain)

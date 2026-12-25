@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // radio-suite · app/scanner_workbench.cpp
+#include "app/i18n.h"
 #include "app/scanner_workbench.h"
 
 #include "app/iq_live_feed.h"
@@ -202,12 +203,12 @@ void ScannerWorkbench::applyHop(uint64_t current_center_hz) {
   const auto d = hop_.decide(last_results_, current_center_hz,
                              static_cast<qint64>(QDateTime::currentMSecsSinceEpoch()));
   if (!d.retune || d.target_center_hz == 0) {
-    if (hop_.enabled()) setWindowTitle(QStringLiteral("IQ 信道扫描器 — %1").arg(d.reason));
+    if (hop_.enabled()) setWindowTitle(radio::app::I18n::t(QStringLiteral("IQ 信道扫描器 — %1")).arg(d.reason));
     return;
   }
   auto* src = feed_->source();
   const bool ok = src && src->tuneTo(d.target_center_hz);
-  setWindowTitle(QStringLiteral("IQ 信道扫描器 — %1 → %2 MHz%3")
+  setWindowTitle(radio::app::I18n::t(QStringLiteral("IQ 信道扫描器 — %1 → %2 MHz%3"))
                      .arg(d.reason)
                      .arg(d.target_center_hz / 1e6, 0, 'f', 3)
                      .arg(ok ? QString() : QStringLiteral("（源不支持重调，未跳频）")));
@@ -247,19 +248,19 @@ void ScannerWorkbench::setLive(bool on) {
   if (!source) {
     live_->setChecked(false);
     results_->setRowCount(0);
-    setWindowTitle(QString("IQ 信道扫描器 — 实时源打不开：%1")
+    setWindowTitle(QString(radio::app::I18n::t("IQ 信道扫描器 — 实时源打不开：%1"))
                        .arg(QString::fromStdString(open_err)));
     return;
   }
   feed_->setSource(std::move(source));
   if (!feed_->start(&err, 4096, std::max(33, interval_->value()))) {
     live_->setChecked(false);
-    setWindowTitle(QString("IQ 信道扫描器 — 实时启动失败：%1")
+    setWindowTitle(QString(radio::app::I18n::t("IQ 信道扫描器 — 实时启动失败：%1"))
                        .arg(QString::fromStdString(err)));
     return;
   }
   scan_button_->setEnabled(false);
-  setWindowTitle(QString("IQ 信道扫描器 — 实时扫描中（%1 MS/s）")
+  setWindowTitle(QString(radio::app::I18n::t("IQ 信道扫描器 — 实时扫描中（%1 MS/s）"))
                      .arg(feed_->sampleRate() / 1e6, 0, 'f', 3));
 }
 

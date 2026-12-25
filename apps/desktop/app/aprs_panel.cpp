@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "app/i18n.h"
 #include "app/aprs_panel.h"
 
 #include "ui_common/theme.h"
@@ -245,7 +246,7 @@ void AprsPanel::setMyPosition(bool has, double lat, double lon) {
   map_->setMyPosition(has, lat, lon);
   if (has && filter_edit_->text().trimmed().isEmpty())
     filter_edit_->setPlaceholderText(
-        QString("默认范围 r/%1/%2/300（可改成 m/150）")
+        QString(radio::app::I18n::t("默认范围 r/%1/%2/300（可改成 m/150）"))
             .arg(lat, 0, 'f', 3)
             .arg(lon, 0, 'f', 3));
   refreshTable();
@@ -288,7 +289,7 @@ void AprsPanel::toggleConnect() {
 
 void AprsPanel::connectIs() {
   const auto& server = kServers[server_index_ % (sizeof(kServers) / sizeof(kServers[0]))];
-  status_->setText(QString("连接 %1:%2 …").arg(server.host).arg(server.port));
+  status_->setText(QString(radio::app::I18n::t("连接 %1:%2 …")).arg(server.host).arg(server.port));
   connect_btn_->setText("断开 APRS-IS");
   sock_->connectToHost(server.host, server.port);
 }
@@ -325,7 +326,7 @@ void AprsPanel::onConnected() {
   if (!filter_str.empty()) line += " filter " + filter_str;
   sock_->write(line.c_str());
   sock_->write("\r\n");
-  status_->setText(QString("APRS-IS 已连接（%1%2）")
+  status_->setText(QString(radio::app::I18n::t("APRS-IS 已连接（%1%2）"))
                        .arg(login_call_)
                        .arg(can_tx ? "，可上行" : "，只收"));
   appendLog(QString("APRS-IS 已连接：%1%2")
@@ -346,7 +347,7 @@ void AprsPanel::onDisconnected() {
   server_index_ = (server_index_ + 1) %
                   static_cast<int>(sizeof(kServers) / sizeof(kServers[0]));
   backoff_s_ = backoff_s_ == 0 ? 5 : std::min(backoff_s_ * 2, 60);
-  status_->setText(QString("断开，%1 s 后重连 %2")
+  status_->setText(QString(radio::app::I18n::t("断开，%1 s 后重连 %2"))
                        .arg(backoff_s_)
                        .arg(kServers[server_index_].host));
   QTimer::singleShot(backoff_s_ * 1000, this, [this] {
@@ -663,7 +664,7 @@ void AprsPanel::onTick() {
   const int unread = messages_.unread();
   if (unread != last_unread_) {
     last_unread_ = unread;
-    msg_btn_->setText(unread > 0 ? QString("消息 (%1)").arg(unread) : "消息");
+    msg_btn_->setText(unread > 0 ? QString(radio::app::I18n::t("消息 (%1)")).arg(unread) : "消息");
     emit unreadChanged(unread);
   }
 }
@@ -726,7 +727,7 @@ void AprsPanel::refreshTable() {
   }
 
   status_->setText(
-      QString("APRS-IS %1 · 台站 %2 · 包 %3（RF %4）")
+      QString(radio::app::I18n::t("APRS-IS %1 · 台站 %2 · 包 %3（RF %4）"))
           .arg(isConnected() ? "已连接" : "未连接")
           .arg(stations_.size())
           .arg(total_packets_)

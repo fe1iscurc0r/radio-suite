@@ -14,7 +14,9 @@
 
 #include <QHash>
 #include <QObject>
+#include <QRegularExpression>
 #include <QString>
+#include <QVector>
 
 namespace radio::app {
 
@@ -48,8 +50,23 @@ class I18n : public QObject {
   void loadCatalog();
   bool eventFilter(QObject* watched, QEvent* event) override;
 
+  // 带 %N 的模板编译成整串正则（v2：构造期已格式化的文本也能被 walker 认出）。
+  struct Templ {
+    QRegularExpression re;
+    QString zh;       // 模板原文（含 %1…）
+    QString en;       // 模板译文
+    QVector<int> ord; // 捕获组 i(1-based) 对应的占位序号
+  };
+  void buildTemplates();
+  // cur 命中某模板的格式化结果时返回译文并给出原文锚点；否则返回 false。
+  bool matchFormatted(const QString& cur, QString* anchor_zh, QString* en_out) const;
+  // 反向：cur 是英文格式化文本时，回填中文模板（切回中文时锚点失效的兜底）。
+  bool matchFormattedEn(const QString& cur, QString* zh_out) const;
+
   QHash<QString, QString> zh2en_;
   QHash<QString, QString> en2zh_;  // 反查用（同值冲突保留首个）
+  QVector<Templ> templs_;          // 中文模板正则（长模板优先）
+  QVector<Templ> templs_en_;       // 英文模板正则（反向还原用）
   Lang lang_ = Zh;
   bool installed_ = false;
 };

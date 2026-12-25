@@ -1168,6 +1168,22 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
     全部还原；杀进程重启后仍为中文（`ui/lang` 持久化生效）。左窄轨 6 个标签
     （频谱/调谐/制式/面板/日志/卫星）来自 `QStringList tabs{...}` 动态取值，首版目录
     漏收（真机才发现），已补进目录（350 条）。**注意**：改完要重编 APK 才会进包。
+  - **R9 v2（同日）：运行期动态串**（目录 350→438 条）：
+    - 调用点包裹 62 条 `%N` 模板 + 2 条长模板 + 瀑布图 2 条：
+      `QString("模板%1").arg(x)` → `radio::app::I18n::t("模板%1").arg(x)`——**先译模板再 arg**；
+      `QStringLiteral("x")` 形态包成 `I18n::t(QStringLiteral("x"))`。批量脚本在
+      `D:/tmp/i18n-kit/wrap_dyn.py`（幂等；注意 `tr("…")` 调用点不能被包成 `tr(t("…"))`，
+      `tr` 只吃 const char*——kanban 三处已手工改回）。
+    - i18n 实现搬进 `radio_ui_common`（app、logbook、各 UI 测试共用），app 目标不再单编。
+    - **t() 关键 bug 修复**：首版没查当前语言、命中字典就译 → 中文模式调用点照样出英文
+      （3 条用例当场变红抓到）。现在 zh 直通。
+    - walker 加**双向模板正则匹配**：目录里带 `%N` 的键编译成整串正则（长模板优先、
+      重复占位跳过），构造期已格式化的文本（「步进 1 kHz」）切语言也能认；程序改写过
+      文本则弃陈旧锚点、按英文形态反推中文。`test_i18n.cpp` 现 7 例。
+    - `tools/i18n_check.py` 升级：允许 `%` 模板、合并相邻字面量拼接（跨行 "a" "b"），
+      对账 421 现场 / 438 目录 / 0 缺失。
+    - 真机复验（release 签名包）：中→EN→中往返，瀑布图「kHz/点 ↔ kHz/pt」随切，
+      重启保持；桌面英文实拍主界面仅剩语言开关本身。
   - 另清掉了 `build/tests`、`build/apps/desktop/app` 下 10-30/11-09 的 windeployqt 残留
     （Qt6*.dll + 只含 qwindows 的 platforms/），它让 offscreen 用例弹平台插件模态框卡死，
     见 §7-26。
@@ -1179,8 +1195,10 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
     签包一条命令：`powershell -ExecutionPolicy Bypass -File tools/sign_apk.ps1 <unsigned.apk>`
     （zipalign -p 4 → apksigner v3 → verify；密码走 `RS_KS_PASS` 环境变量或密码文件）。
     debug 与 release 签名互斥：手机上装过 debug 版要先 `adb uninstall`（会清应用设置）。
-    已签包 `apksigner verify` 通过；**真机冒烟未做**（出包当天手机从 adb 掉线），
-    回来后：uninstall debug → install release-signed → 起界面 → 切一次语言。
+    已签包 `apksigner verify` 通过。**真机冒烟已完成（2026-12-24）**：卸 debug 版后普通
+    `adb install` 被 MIUI 拦（`INSTALL_FAILED_USER_RESTRICTED`），走 §7-17 的 root 路子
+    （push 到 `/data/local/tmp` + `su -c 'pm install -r'`）装上，起界面 + 语言切换往返通过。
+    后续同签名升级可直接 `pm install -r`，设置不丢。
   - **macOS CI 老 flake 定案**：`test_sidecar_engine.cpp`「missing program fails fast」
     赌的是 `start()` 同步判死——Windows 的 QProcess 同步置 `FailedToStart`，
     macOS/Linux 走事件循环异步派发 → 状态停在 Starting(1)，`REQUIRE` 红。
@@ -1312,6 +1330,10 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
     `proc.start()` 后立刻读 `proc.error()` 判 `FailedToStart` 只在 Windows 成立；
     Unix 系要等事件循环派发 `errorOccurred`。测试里凡「启动不存在的程序应立刻判死」
     的断言必须 `waitUntil` 兜底 + 有 app 实例；实现里异步路径记得清所有权、停定时器。
+29. **PowerShell 5.1 两个二进制/编码坑**（2026-12-24 各踩一次）：
+    ① `adb exec-out screencap -p > x.png` 用 PS 的 `>` 会按文本编码写流、PNG 直接损坏——
+    必须走 `cmd /c "adb ... > file"`；② 含中文的 `.ps1` 若无 BOM，PS 5.1 按 ANSI 解析，
+    字符串里的多字节会吞掉引号报「缺少右括号」——存盘必须带 UTF-8 BOM（`sign_apk.ps1` 首跑即中招）。
 
 ## 8. 工单脉络
 

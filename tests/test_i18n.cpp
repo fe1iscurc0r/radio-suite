@@ -38,11 +38,20 @@ void ensureTestEnv() {
 
 TEST_CASE("i18n catalog: hit returns English, miss passes through") {
   ensureTestEnv();
+  auto& i = I18n::instance();
+  // zh 模式必须原样返回——调用点包 t() 不许改变源语言行为（回归自 v2 真 bug）
+  i.setLang(I18n::Zh);
+  CHECK(I18n::t(QStringLiteral("设置")) == QStringLiteral("设置"));
+  i.setLang(I18n::En);
   CHECK(I18n::t(QStringLiteral("设置")) == QStringLiteral("Settings"));
   CHECK(I18n::t(QStringLiteral("关闭")) == QStringLiteral("Close"));
   CHECK(I18n::t(QStringLiteral("卫星跟踪")) == QStringLiteral("Satellite tracking"));
   CHECK(I18n::t(QStringLiteral("没编进目录的词")) == QStringLiteral("没编进目录的词"));
   CHECK(I18n::t(QString()).isEmpty());
+  // 模板先译再 arg（v2 动态串口径）
+  CHECK(I18n::t(QStringLiteral("步进 %1")).arg(QStringLiteral("1k")) ==
+        QStringLiteral("Step 1k"));
+  i.setLang(I18n::Zh);
 }
 
 TEST_CASE("i18n tree: English retranslate and exact Chinese restore") {
@@ -120,6 +129,28 @@ TEST_CASE("i18n tree: non-catalog runtime text survives both directions") {
   i.setLang(I18n::Zh);
   i.applyTree(&win);
   CHECK(lbl->text() == runtime);
+}
+
+TEST_CASE("i18n tree: formatted-at-construction text matched via templates") {
+  ensureTestEnv();
+  auto& i = I18n::instance();
+  i.setLang(I18n::Zh);
+
+  QWidget win;
+  auto* lbl = new QLabel(QStringLiteral("步进 1k"), &win);
+
+  i.setLang(I18n::En);  // win 是未 show 的顶层，setLang 会遍历到
+  CHECK(lbl->text() == QStringLiteral("Step 1k"));
+
+  // 程序改写步进值（英文），再切回中文：反推模板，不得还原成陈旧锚点
+  lbl->setText(QStringLiteral("Step 10k"));
+  i.setLang(I18n::Zh);
+  CHECK(lbl->text() == QStringLiteral("步进 10k"));
+
+  i.setLang(I18n::En);
+  CHECK(lbl->text() == QStringLiteral("Step 10k"));
+  i.setLang(I18n::Zh);
+  CHECK(lbl->text() == QStringLiteral("步进 10k"));
 }
 
 TEST_CASE("i18n install: top-level Show applies language, switch back restores") {

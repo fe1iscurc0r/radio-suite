@@ -22,8 +22,6 @@ set(APP_SRC
   MainWindow_android.cpp
   MainWindow_actions.cpp
   MainWindow_iq.cpp
-  i18n.cpp
-  i18n_catalog.cpp
   mode_buttons.cpp
   constellation_widget.cpp
   signal_workbench.cpp

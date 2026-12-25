@@ -70,13 +70,26 @@ def extract():
                         r"new\s+(?:QLabel|QPushButton|QToolButton|QCheckBox|QRadioButton|QGroupBox|QCommandLinkButton|QAction|QMenu))\s*\(",
                         st):
                     tail = st[m.end():m.end()+160]
+                    # 合并相邻字面量拼接（"a"\n"b" → ab），取运行时完整串
+                    merged = None
                     for sm in STRLIT.finditer(tail):
                         if not CJK.search(sm.group(1)): continue
-                        s = unesc(sm.group(1))
-                        if "%" in s or not (1 <= len(s) <= 40): break
-                        if s not in exclude:
-                            found.setdefault(s, f"{d}/{fn}:{st[:m.start()].count(chr(10))+1}")
+                        s = sm.group(1)
+                        end = sm.end()
+                        while True:
+                            gap = re.match(r"\s+", tail[end:])
+                            if not gap: break
+                            nxt = STRLIT.match(tail, end + gap.end())
+                            if not nxt: break
+                            s += nxt.group(1)
+                            end = nxt.end()
+                        merged = (s, sm.start())
                         break
+                    if not merged: continue
+                    s = unesc(merged[0])
+                    # R9 v2：带 %1 占位符的动态模板也进对账（调用点已包 I18n::t）
+                    if 1 <= len(s) <= 120 and s not in exclude:
+                        found.setdefault(s, f"{d}/{fn}:{st[:m.start()].count(chr(10))+1}")
     return found
 
 def catalog_keys():

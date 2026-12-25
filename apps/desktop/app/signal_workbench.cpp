@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // radio-suite · app/signal_workbench.cpp
+#include "app/i18n.h"
 #include "app/signal_workbench.h"
 
 #include "app/constellation_widget.h"
@@ -142,14 +143,14 @@ void SignalWorkbench::setLive(bool on) {
   auto source = createIqSourceFromSpec(st.value("iq/source").toString(), 0.0, 0, &open_err);
   if (!source) {
     source_kind_->setCurrentIndex(0);
-    setWindowTitle(QString("数字信号工作台 — 实时源不可用：%1")
+    setWindowTitle(QString(radio::app::I18n::t("数字信号工作台 — 实时源不可用：%1"))
                        .arg(QString::fromStdString(open_err)));
     return;
   }
   feed_->setSource(std::move(source));
   if (!feed_->start(&err, 4096, 33)) {
     source_kind_->setCurrentIndex(0);
-    setWindowTitle(QString("数字信号工作台 — 实时启动失败：%1")
+    setWindowTitle(QString(radio::app::I18n::t("数字信号工作台 — 实时启动失败：%1"))
                        .arg(QString::fromStdString(err)));
     return;
   }
@@ -159,7 +160,7 @@ void SignalWorkbench::setLive(bool on) {
   samples_per_symbol_->setEnabled(false);
   snr_->setEnabled(false);
   carrier_offset_->setEnabled(false);
-  setWindowTitle(QString("数字信号工作台 — 实时 %1 MS/s").arg(feed_->sampleRate() / 1e6, 0, 'f', 3));
+  setWindowTitle(QString(radio::app::I18n::t("数字信号工作台 — 实时 %1 MS/s")).arg(feed_->sampleRate() / 1e6, 0, 'f', 3));
 }
 
 void SignalWorkbench::regenerate() {
@@ -184,11 +185,11 @@ void SignalWorkbench::analyze(const std::vector<std::complex<float>>& samples,
   constellation_->setModulation(modulation);
   constellation_->setResult(quality_);
   lock_label_->setText(quality_.locked ? "锁定：LOCK" : "搜索：SEARCH");
-  quality_label_->setText(QString("质量分：%1 / 100").arg(quality_.quality, 0, 'f', 1));
+  quality_label_->setText(QString(radio::app::I18n::t("质量分：%1 / 100")).arg(quality_.quality, 0, 'f', 1));
   snr_label_->setText(QString("SNR：%1 dB").arg(quality_.snr_db, 0, 'f', 1));
-  offset_label_->setText(QString("频偏：%1 Hz").arg(quality_.carrier_offset_hz, 0, 'f', 1));
+  offset_label_->setText(QString(radio::app::I18n::t("频偏：%1 Hz")).arg(quality_.carrier_offset_hz, 0, 'f', 1));
   evm_label_->setText(QString("EVM：%1 %").arg(quality_.evm_percent, 0, 'f', 1));
-  phase_label_->setText(QString("相位误差 RMS：%1°").arg(quality_.phase_error_rms_deg, 0, 'f', 1));
+  phase_label_->setText(QString(radio::app::I18n::t("相位误差 RMS：%1°")).arg(quality_.phase_error_rms_deg, 0, 'f', 1));
 }
 
 }  // namespace radio::app

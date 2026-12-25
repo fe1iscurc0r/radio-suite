@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // radio-suite · app/satellite_panel.cpp — 卫星页（桌面/手机共用组件）
+#include "app/i18n.h"
 #include "satellite_panel.h"
 
 #include "ui_common/theme.h"
@@ -70,7 +71,7 @@ SatellitePanel::SatellitePanel(QWidget* parent) : QWidget(parent) {
         tle_ = libsgp4::Tle(e.line1, e.line2);
         tle_valid_ = true;
       } catch (const std::exception& e2) {
-        now_label_->setText(QString("星历无效: %1").arg(e2.what()));
+        now_label_->setText(QString(radio::app::I18n::t("星历无效: %1")).arg(e2.what()));
       }
       refreshPasses();
     }
@@ -193,7 +194,7 @@ void SatellitePanel::reloadCatalog() {
     const bool stale =
         radio::satellite::TleStore::isStale(now, newest_src, 2 * 60);
     ephemeris_label_->setText(QString(
-        "星历 %1 · %2 条 · 组 %3%4")
+        radio::app::I18n::t("星历 %1 · %2 条 · 组 %3%4"))
         .arg(age_min < 0 ? "?" : QString::number(age_min, 'f', 0))
         .arg(entries_.size())
         .arg(newest_group.c_str())
@@ -249,22 +250,22 @@ void SatellitePanel::refreshNow() {
       tx_label_->setText("—");
       setActionsEnabled(false);
     } else {
-      now_label_->setText(QString("az %1° el %2° 斜距 %3 km ṙ %4 km/s")
+      now_label_->setText(QString(radio::app::I18n::t("az %1° el %2° 斜距 %3 km ṙ %4 km/s"))
                               .arg(look.az_deg, 0, 'f', 1)
                               .arg(look.el_deg, 0, 'f', 1)
                               .arg(look.range_km, 0, 'f', 0)
                               .arg(look.range_rate_kms, 0, 'f', 2));
-      freq_label_->setText(QString("RX %1 kHz（下行 %2 + 多普勒 %3）")
+      freq_label_->setText(QString(radio::app::I18n::t("RX %1 kHz（下行 %2 + 多普勒 %3）"))
                                .arg(rx / 1e3, 0, 'f', 2)
                                .arg(dl / 1e3, 0, 'f', 2)
                                .arg(dop / 1e3, 0, 'f', 3));
-      tx_label_->setText(QString("TX 预补偿 %1 kHz（标称 %2）")
+      tx_label_->setText(QString(radio::app::I18n::t("TX 预补偿 %1 kHz（标称 %2）"))
                              .arg(tx / 1e3, 0, 'f', 2)
                              .arg(ul / 1e3, 0, 'f', 2));
       setActionsEnabled(true);
     }
   } catch (const std::exception& e) {
-    now_label_->setText(QString("传播失败: %1").arg(e.what()));
+    now_label_->setText(QString(radio::app::I18n::t("传播失败: %1")).arg(e.what()));
     setActionsEnabled(false);
   }
   if (!track_status_.isEmpty())
@@ -302,12 +303,12 @@ void SatellitePanel::refreshPasses() {
           .arg(dt.Minute(), 2, 10, QChar('0'))
           .arg(dt.Second(), 2, 10, QChar('0'));
     };
-    pass_label_->setText(QString("下次过境 AOS %1 TCA %2 LOS %3 · 最大仰角 %4°")
+    pass_label_->setText(QString(radio::app::I18n::t("下次过境 AOS %1 TCA %2 LOS %3 · 最大仰角 %4°"))
                              .arg(fmt(p.aos_min), fmt(p.tca_min), fmt(p.los_min),
                                   QString::number(p.max_el_deg, 'f', 1)));
     setActionsEnabled(true);
   } catch (const std::exception& e) {
-    pass_label_->setText(QString("过境计算失败: %1").arg(e.what()));
+    pass_label_->setText(QString(radio::app::I18n::t("过境计算失败: %1")).arg(e.what()));
     setActionsEnabled(false);
   }
 }

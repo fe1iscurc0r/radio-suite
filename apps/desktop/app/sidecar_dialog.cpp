@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // radio-suite · apps/desktop/app/sidecar_dialog.cpp
+#include "app/i18n.h"
 #include "app/sidecar_dialog.h"
 
 #include "ui_common/theme.h"
@@ -286,7 +287,7 @@ void SidecarDialog::onDataDisconnect() {
 }
 
 void SidecarDialog::onHello(QString version, int proto, int caps) {
-  path_label_->setText(QStringLiteral("通路已连：sidecar %1（proto %2，%3 项能力）")
+  path_label_->setText(radio::app::I18n::t(QStringLiteral("通路已连：sidecar %1（proto %2，%3 项能力）"))
                            .arg(version)
                            .arg(proto)
                            .arg(caps));
@@ -301,7 +302,7 @@ void SidecarDialog::onCommandReply(QString id, bool ok, QString status,
   if (ok) {
     refreshState();  // 下发成功 → 拉快照回显真实状态
   } else {
-    path_label_->setText(QStringLiteral("命令被拒（id=%1 status=%2 %3）")
+    path_label_->setText(radio::app::I18n::t(QStringLiteral("命令被拒（id=%1 status=%2 %3）"))
                              .arg(id, status,
                                   result.value(QStringLiteral("error")).toString()));
   }
@@ -309,7 +310,7 @@ void SidecarDialog::onCommandReply(QString id, bool ok, QString status,
 
 void SidecarDialog::onStateFetched(radio::engine::SidecarStateSnapshot s) {
   if (!s.ok) {
-    live_label_->setText(QStringLiteral("快照不可用：%1").arg(s.reason));
+    live_label_->setText(radio::app::I18n::t(QStringLiteral("快照不可用：%1")).arg(s.reason));
     return;
   }
   live_label_->setText(QStringLiteral("%1  %2  PTT %3")
@@ -325,7 +326,7 @@ void SidecarDialog::onStateFetched(radio::engine::SidecarStateSnapshot s) {
 }
 
 void SidecarDialog::onLinkClosed(QString reason) {
-  path_label_->setText(QStringLiteral("通路断开：%1").arg(reason));
+  path_label_->setText(radio::app::I18n::t(QStringLiteral("通路断开：%1")).arg(reason));
   path_button_->setText(QStringLiteral("连接数据通路"));
   freq_apply_->setEnabled(false);
   ptt_button_->setEnabled(false);

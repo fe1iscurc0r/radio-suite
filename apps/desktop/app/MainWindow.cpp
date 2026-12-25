@@ -360,7 +360,7 @@ void MainWindow::refreshState() {
     tx_label_->setText(QString("TX %1 %2 MHz")
                            .arg(s.duplex_raw == 0x11 ? "▼" : "▲")
                            .arg(tx_hz / 1e6, 0, 'f', 6));
-    tx_label_->setToolTip(QString("中继双频：接收 %1 MHz（显示），发射 %2 MHz（DUP%3，频差 %4 kHz）")
+    tx_label_->setToolTip(QString(radio::app::I18n::t("中继双频：接收 %1 MHz（显示），发射 %2 MHz（DUP%3，频差 %4 kHz）"))
                               .arg(s.freq_hz / 1e6, 0, 'f', 6)
                               .arg(tx_hz / 1e6, 0, 'f', 6)
                               .arg(s.duplex_raw == 0x11 ? "−" : "+")
@@ -394,7 +394,7 @@ void MainWindow::refreshPtt() {
       // 剩余 = 死限 - 当前（死限是绝对毫秒，别再直接除 1000 当秒数）
       qint64 left_s = (static_cast<qint64>(session_.gate().confirmDeadlineMs()) - now) / 1000;
       if (left_s < 0) left_s = 0;
-      ptt_btn_->setText(QString("确认发射？（%1s 内再按）").arg(left_s));
+      ptt_btn_->setText(QString(radio::app::I18n::t("确认发射？（%1s 内再按）")).arg(left_s));
       ptt_btn_->setStyleSheet(QString("QPushButton { background: %1; color: %2; }")
           .arg(radio::app::theme::qss(radio::app::theme::warn()),
                radio::app::theme::qss(radio::app::theme::accentInk())));
@@ -405,7 +405,7 @@ void MainWindow::refreshPtt() {
           (static_cast<qint64>(session_.gate().txDeadlineMs()) - now) / 1000;
       if (left_s < 0) left_s = 0;
       ptt_btn_->setText(
-          QString("TX %1:%2（点击回 RX）")
+          QString(radio::app::I18n::t("TX %1:%2（点击回 RX）"))
               .arg(left_s / 60, 2, 10, QChar('0'))
               .arg(left_s % 60, 2, 10, QChar('0')));
       ptt_btn_->setStyleSheet(QString("QPushButton { background: %1; color: %2; }")

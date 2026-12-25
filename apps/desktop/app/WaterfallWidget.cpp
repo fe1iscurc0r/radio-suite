@@ -495,8 +495,8 @@ void WaterfallWidget::paintGL() {
     p.fillRect(QRect(w - 344, 20, 340, 18), QColor(0, 0, 0, 190));  // 同上：先垫底
     p.setPen(radio::app::theme::specAxis());
     p.drawText(w - 340, 22, 336, 14, Qt::AlignRight | Qt::AlignVCenter,
-               QString("%1 %2 kHz/点 · %3 kHz/px")
-                   .arg(fft_bins_ > 0 ? QStringLiteral("RBW") : QStringLiteral("列宽"))
+               radio::app::I18n::t("%1 %2 kHz/点 · %3 kHz/px")
+                   .arg(fft_bins_ > 0 ? QStringLiteral("RBW") : radio::app::I18n::t(QStringLiteral("列宽")))
                    .arg(per_bin_khz, 0, 'f', per_bin_khz < 10.0 ? 2 : 1)
                    .arg(kpx, 0, 'f', kpx < 10.0 ? 2 : 1));
   }

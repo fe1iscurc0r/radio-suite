@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "app/i18n.h"
 #include "app/memory_channel.h"
 
 #include "ui_common/theme.h"
@@ -178,7 +179,7 @@ void MemoryChannelDialog::syncFromState() {
   if (m.channel != pending_channel_) return;
   apply_pending_ = false;
   readback_->setText(
-      QString("回读：G%1 CH%2 %3 · %4 · filter %5 · DUP %6 · DATA %7 · Tone %8 · DTCS %9 · %10")
+      QString(radio::app::I18n::t("回读：G%1 CH%2 %3 · %4 · filter %5 · DUP %6 · DATA %7 · Tone %8 · DTCS %9 · %10"))
           .arg(m.group)
           .arg(m.channel)
           .arg(m.freq_hz / 1e6, 0, 'f', 6)

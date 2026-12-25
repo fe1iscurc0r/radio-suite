@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "app/i18n.h"
 #include "app/dtmf_dialog.h"
 
 #include "ui_common/theme.h"
@@ -87,6 +88,6 @@ void DtmfDialog::onGenWav() {
   f.write(reinterpret_cast<const char*>(pcm.data()),
           static_cast<qint64>(data_bytes));
   f.close();
-  info_->setText(QString("已生成 %1（%2 键）→ 播放进电台 MOD 即发送")
+  info_->setText(QString(radio::app::I18n::t("已生成 %1（%2 键）→ 播放进电台 MOD 即发送"))
                      .arg(path).arg(keys.size()));
 }

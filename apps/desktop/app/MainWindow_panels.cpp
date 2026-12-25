@@ -395,7 +395,7 @@ void MainWindow::createPanels() {
           [this](const QString& call, const QString& grid, quint64 hz,
                  const QString& mode) {
             if (qso_call_edit_) qso_call_edit_->setText(call);
-            QString text = QString("WSJT-X 解码：%1").arg(call);
+            QString text = QString(radio::app::I18n::t("WSJT-X 解码：%1")).arg(call);
             if (hz != 0)
               text += QString(" · %1 MHz").arg(hz / 1e6, 0, 'f', 6);
             if (!mode.isEmpty()) text += " · " + mode;
@@ -442,7 +442,7 @@ void MainWindow::createPanels() {
           [this](const QString& call, const QString& grid, quint64 hz,
                  const QString&) {
             if (qso_call_edit_) qso_call_edit_->setText(call);
-            QString text = QString("FT8 解码：%1").arg(call);
+            QString text = QString(radio::app::I18n::t("FT8 解码：%1")).arg(call);
             if (hz != 0)
               text += QString(" · %1 MHz").arg(hz / 1e6, 0, 'f', 6);
             if (!grid.isEmpty()) text += " · " + grid;

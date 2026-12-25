@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "app/i18n.h"
 #include "app/cw_keyer.h"
 
 #include "ui_common/theme.h"
@@ -99,7 +100,7 @@ void CwKeyerDialog::applySettings() {
 void CwKeyerDialog::syncFromState() {
   const auto s = session_->store().snapshot();
   readback_->setText(
-      QString("回读：键速 %1 WPM · 侧音 %2 Hz · Break-in %3 · 延时电平 %4")
+      QString(radio::app::I18n::t("回读：键速 %1 WPM · 侧音 %2 Hz · Break-in %3 · 延时电平 %4"))
           .arg(radio::core::civ::keySpeedLevelToWpm(s.cw_key_speed_level))
           .arg(radio::core::civ::cwPitchLevelToHz(s.cw_pitch_level))
           .arg(s.break_in ? "开" : "关")
