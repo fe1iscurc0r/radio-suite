@@ -12,12 +12,14 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QSet>
 #include <QSettings>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QVariantMap>
 #include <QWidget>
 
+#include <algorithm>
 #include <functional>
 
 #include "ui_common/app_settings.h"
@@ -39,14 +41,98 @@ I18n::I18n() {
   loadCatalog();
   for (auto it = zh2en_.constBegin(); it != zh2en_.constEnd(); ++it)
     en2zh_.insert(it.value(), it.key());  // 英文值撞车保留先插入的：还原优先靠动态属性锚点，这里只是兜底
+  buildTemplates();
   const QString saved = radio::ui::appSettings()
                             .value(QStringLiteral("ui/lang"), QStringLiteral("zh"))
                             .toString();
   lang_ = saved == QLatin1String("en") ? En : Zh;
 }
 
+namespace {
+// 模板串 → 整串匹配正则 + 占位序号表；失败（重复占位）返回 false。
+bool buildPattern(const QString& tpl, QRegularExpression* re, QVector<int>* ord) {
+  QString pat = QStringLiteral("^");
+  QSet<int> seen;
+  bool dup = false;
+  for (int i = 0; i < tpl.size();) {
+    const QChar c = tpl[i];
+    if (c == QLatin1Char('%') && i + 1 < tpl.size() && tpl[i + 1].isDigit()) {
+      const int n = tpl[i + 1].digitValue();
+      if (seen.contains(n)) dup = true;
+      seen.insert(n);
+      ord->append(n);
+      pat += QStringLiteral("(.+?)");
+      i += 2;
+    } else {
+      pat += QRegularExpression::escape(QString(c));
+      ++i;
+    }
+  }
+  pat += QStringLiteral("$");
+  if (dup || ord->isEmpty()) return false;
+  re->setPatternOptions(QRegularExpression::UseUnicodePropertiesOption);
+  *re = QRegularExpression(pat);
+  return re->isValid();
+}
+}  // namespace
+
+void I18n::buildTemplates() {
+  // v2：带 %N 的目录键双向编译——中文格式化文本可被认出翻英，
+  // 英文格式化文本也可被认出还中（程序改写后锚点失效时的兜底）。
+  for (auto it = zh2en_.constBegin(); it != zh2en_.constEnd(); ++it) {
+    if (!it.key().contains(QLatin1Char('%'))) continue;
+    QRegularExpression re;
+    QVector<int> ord;
+    if (!buildPattern(it.key(), &re, &ord)) continue;
+    templs_.append({re, it.key(), it.value(), ord});
+    QRegularExpression reen;
+    QVector<int> orden;
+    if (buildPattern(it.value(), &reen, &orden))
+      templs_en_.append({reen, it.key(), it.value(), orden});
+  }
+  // 长模板优先：更具体的匹配先试
+  std::sort(templs_.begin(), templs_.end(),
+            [](const Templ& a, const Templ& b) { return a.zh.size() > b.zh.size(); });
+  std::sort(templs_en_.begin(), templs_en_.end(),
+            [](const Templ& a, const Templ& b) { return a.en.size() > b.en.size(); });
+}
+
+bool I18n::matchFormatted(const QString& cur, QString* anchor_zh, QString* en_out) const {
+  for (const Templ& t : templs_) {
+    const QRegularExpressionMatch m = t.re.match(cur);
+    if (!m.hasMatch()) continue;
+    QString out = t.en;
+    for (int gi = 0; gi < t.ord.size(); ++gi) {
+      const QString g = m.captured(gi + 1);
+      if (g.isEmpty()) continue;
+      out.replace(QStringLiteral("%%1").arg(t.ord[gi]), g);  // 按占位序号回填
+    }
+    *anchor_zh = cur;
+    *en_out = out;
+    return true;
+  }
+  return false;
+}
+
+bool I18n::matchFormattedEn(const QString& cur, QString* zh_out) const {
+  for (const Templ& t : templs_en_) {
+    const QRegularExpressionMatch m = t.re.match(cur);
+    if (!m.hasMatch()) continue;
+    QString out = t.zh;
+    for (int gi = 0; gi < t.ord.size(); ++gi) {
+      const QString g = m.captured(gi + 1);
+      if (g.isEmpty()) continue;
+      out.replace(QStringLiteral("%%1").arg(t.ord[gi]), g);
+    }
+    *zh_out = out;
+    return true;
+  }
+  return false;
+}
+
 QString I18n::t(const QString& zh) {
   const auto& self = instance();
+  if (self.lang_ != En) return zh;  // 中文模式原样返回：调用点包 t() 不得改变源语言行为
   const auto it = self.zh2en_.find(zh);
   return it == self.zh2en_.constEnd() ? zh : it.value();
 }
@@ -76,44 +162,88 @@ void I18n::applyTree(QObject* root) {
     QVariantMap m = o->property(kProp).toMap();
     bool dirty = false;
 
-    // 单个槽位重译/还原。三种现场都要处理：
-    //  en：首次命中中文 / 已译过（含程序改写后回中文原句）/ 程序改成别的字典文案；
-    //  zh：优先用锚点属性还原，其次按英文值反查。
+    // 单个槽位重译/还原。v2 现场分四类：
+    //  字典精确串（正/反查）；模板格式化串（双向正则识别）；
+    //  程序改写成另一条字典/模板文案（跟随新锚点）；非目录运行期文本（不动）。
     auto slot = [&](const QString& key, const std::function<QString()>& get,
                     const std::function<void(const QString&)>& set) {
       const QString cur = get();
       if (cur.isEmpty()) return;
       const QString orig = m.value(key).toString();
+      // 锚点对应的期望英文形态（锚点可能是模板格式化结果，不在字典里）
+      auto wantOf = [this](const QString& anchor) {
+        const QString direct = zh2en_.value(anchor);
+        if (!direct.isEmpty()) return direct;
+        QString a, e;
+        return matchFormatted(anchor, &a, &e) && a == anchor ? e : QString();
+      };
       if (en) {
         QString zh;
         if (!orig.isEmpty()) {
-          const QString want = zh2en_.value(orig);
+          const QString want = wantOf(orig);
           if (cur == want || cur == orig)
             zh = orig;  // 正常路径 / 程序把文案改回了原中文
           else if (zh2en_.contains(cur))
             zh = cur;   // 程序改写成了另一条字典文案，跟随新锚点
-          // 其余：程序写入了非字典运行期文本 → 不动，保留还原锚点
         } else if (en2zh_.contains(cur)) {
           zh = en2zh_.value(cur);
-        } else if (zh2en_.contains(cur)) {
-          zh = cur;
         }
-        if (zh.isEmpty()) return;
-        if (orig != zh) {
-          m.insert(key, zh);
-          dirty = true;
+        if (zh.isEmpty() && zh2en_.contains(cur)) zh = cur;
+        if (!zh.isEmpty()) {
+          if (orig != zh) {
+            m.insert(key, zh);
+            dirty = true;
+          }
+          const QString want = wantOf(zh);
+          if (cur != want) set(want);
+          return;
         }
-        const QString want = zh2en_.value(zh);
-        if (cur != want) set(want);
-      } else {
+        // 模板格式化文本（构造期已 arg 过的，如「步进 1 kHz」）
+        QString anchor, enFmt;
+        if (matchFormatted(cur, &anchor, &enFmt)) {
+          if (orig != anchor) {
+            m.insert(key, anchor);
+            dirty = true;
+          }
+          if (cur != enFmt) set(enFmt);
+          return;
+        }
+        // cur 已是英文格式化串（程序用 t() 改写过）：反推锚点，文本不动
+        QString zhFmt;
+        if (matchFormattedEn(cur, &zhFmt) && zh2en_.contains(zhFmt)) {
+          if (orig != zhFmt) {
+            m.insert(key, zhFmt);
+            dirty = true;
+          }
+          return;
+        }
+        // 程序写入了非目录文本：旧锚点已失真，丢弃防误还原
         if (!orig.isEmpty()) {
           m.remove(key);
           dirty = true;
-          if (cur != orig) set(orig);
-        } else if (en2zh_.contains(cur)) {
-          set(en2zh_.value(cur));
         }
+        return;
       }
+      // zh 方向
+      if (!orig.isEmpty()) {
+        const QString want = wantOf(orig);
+        if (cur == want || cur == orig) {
+          m.remove(key);
+          dirty = true;
+          if (cur != orig) set(orig);
+          return;
+        }
+        // 锚点陈旧（程序改写过）：弃锚，按 cur 反查
+        m.remove(key);
+        dirty = true;
+      }
+      if (en2zh_.contains(cur)) {
+        set(en2zh_.value(cur));
+        return;
+      }
+      QString zhFmt;
+      if (matchFormattedEn(cur, &zhFmt)) set(zhFmt);
+      // 都不命中：运行期文本，原样
     };
 
     if (auto* w = qobject_cast<QWidget*>(o)) {

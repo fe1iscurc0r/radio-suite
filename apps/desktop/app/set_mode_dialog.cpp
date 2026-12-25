@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "app/i18n.h"
 #include "app/set_mode_dialog.h"
 
 #include "ui_common/theme.h"
@@ -158,7 +159,7 @@ void SetModeDialog::syncFromState() {
   }
   QStringList parts;
   for (uint8_t b : it->second) parts << QString("%1").arg(b, 2, 16, QChar('0'));
-  readback_->setText(QString("回读：%1 字节 · %2")
+  readback_->setText(QString(radio::app::I18n::t("回读：%1 字节 · %2"))
                          .arg(it->second.size())
                          .arg(parts.join(' ').toUpper()));
 }

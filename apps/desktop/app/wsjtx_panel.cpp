@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "app/i18n.h"
 #include "app/wsjtx_panel.h"
 
 #include "ui_common/theme.h"
@@ -186,28 +187,28 @@ void WsjtxPanel::buildUi() {
   connect(client_, &WsjtxClient::decodeReceived, this, &WsjtxPanel::addDecode);
   connect(client_, &WsjtxClient::qsoLogged, this,
           [this](const radio::wsjtx::QsoLogged& qso, const QString& id) {
-            client_label_->setText(QString("客户端：%1").arg(id));
+            client_label_->setText(QString(radio::app::I18n::t("客户端：%1")).arg(id));
             addQso(qso);
           });
   connect(client_, &WsjtxClient::wsprDecode, this,
           [this](const radio::wsjtx::WsprDecode& decode, const QString& id) {
-            client_label_->setText(QString("客户端：%1").arg(id));
+            client_label_->setText(QString(radio::app::I18n::t("客户端：%1")).arg(id));
             addWspr(decode);
           });
   connect(client_, &WsjtxClient::loggedAdif, this,
           [this](const QString& adif, const QString& id) {
-            client_label_->setText(QString("客户端：%1").arg(id));
+            client_label_->setText(QString(radio::app::I18n::t("客户端：%1")).arg(id));
             setAdif(adif);
           });
   connect(client_, &WsjtxClient::heartbeatReceived, this,
           [this](const QString& id, const QString& version, const QString& revision) {
             last_client_ = id;
             client_label_->setText(
-                QString("客户端：%1 · v%2%3")
+                QString(radio::app::I18n::t("客户端：%1 · v%2%3"))
                     .arg(id, version,
                          revision.isEmpty() ? QString()
                                             : QString(" (%1)").arg(revision)));
-            tabs_->setTabText(0, QString("解码 · %1").arg(id));
+            tabs_->setTabText(0, QString(radio::app::I18n::t("解码 · %1")).arg(id));
           });
   connect(client_, &WsjtxClient::clientClosed, this, [this](const QString& id) {
     flash(QString("WSJT-X 客户端已关闭：%1").arg(id));
@@ -266,7 +267,7 @@ void WsjtxPanel::refreshListenButton() {
   const bool listening = client_->isListening();
   listen_btn_->setText(listening ? "停止监听" : "开始监听");
   if (listening) {
-    state_label_->setText(QString("监听中 %1:%2").arg(client_->group()).arg(client_->port()));
+    state_label_->setText(QString(radio::app::I18n::t("监听中 %1:%2")).arg(client_->group()).arg(client_->port()));
     state_label_->setStyleSheet(radio::app::theme::qssRx());
   } else {
     state_label_->setText("未监听");
@@ -278,7 +279,7 @@ void WsjtxPanel::applyStatus(const radio::wsjtx::Status& status,
                              const QString& client_id) {
   last_client_ = client_id;
   last_dial_hz_ = status.dial_frequency;
-  client_label_->setText(QString("客户端：%1").arg(client_id));
+  client_label_->setText(QString(radio::app::I18n::t("客户端：%1")).arg(client_id));
   radio_label_->setText(
       QString("%1 %2 · %3 MHz %4%5")
           .arg(QString::fromStdString(status.de_call),

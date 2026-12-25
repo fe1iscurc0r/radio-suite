@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "app/i18n.h"
 #include "app/ft8_panel.h"
 
 #include "ui_common/theme.h"
@@ -197,7 +198,7 @@ void Ft8Panel::onSourceChanged(int index) {
   if (source_ == Source::Network) closeCapture();
   if (!decoder_.running()) {
     status_label_->setStyleSheet("");
-    status_label_->setText(QString("音源：%1（未解码）").arg(sourceName(source_)));
+    status_label_->setText(QString(radio::app::I18n::t("音源：%1（未解码）")).arg(sourceName(source_)));
     return;
   }
   if (source_ == Source::Microphone) {
@@ -295,7 +296,7 @@ bool Ft8Panel::fireTransmit(int64_t now_ms) {
     emit statusMessage("FT8 发射未开始：门禁拒绝或无输出设备", true);
     return false;
   }
-  tx_info_->setText(QString("%1 UTC 起整槽发射").arg(
+  tx_info_->setText(QString(radio::app::I18n::t("%1 UTC 起整槽发射")).arg(
       QDateTime::fromMSecsSinceEpoch(start).toUTC().toString("hh:mm:ss")));
   emit statusMessage(late > kTxFireLateWarnMs
                          ? QString("FT8 发射中（比槽起点晚 %1 ms，这一发对不齐）")
@@ -329,7 +330,7 @@ void Ft8Panel::updateTxLabel(int64_t now_ms) {
   tx_btn_->setText("取消发射");
   const double left = static_cast<double>(tx_start_ms_ - now_ms) / 1000.0;
   tx_info_->setText(
-      QString("%1 UTC 起（%2 s 后）")
+      QString(radio::app::I18n::t("%1 UTC 起（%2 s 后）"))
           .arg(QDateTime::fromMSecsSinceEpoch(tx_start_ms_)
                    .toUTC()
                    .toString("hh:mm:ss"))
@@ -354,7 +355,7 @@ void Ft8Panel::refreshTick() {
                                 ? "等待麦克风采样（设备已打开但没进样本）"
                                 : "等待 50003 下行音频（网络音频未开或链路无采样）");
   } else {
-    status_label_->setText(QString("%1 · 已解 %2 槽%3")
+    status_label_->setText(QString(radio::app::I18n::t("%1 · 已解 %2 槽%3"))
                                .arg(sourceName(source_))
                                .arg(decoder_.slotsDecoded())
                                .arg(decoder_.droppedSlots() > 0
@@ -387,7 +388,7 @@ void Ft8Panel::appendResult(const radio::ft8::SlotResult& result) {
                     new QTableWidgetItem(QString::fromStdString(msg.text)));
     rows_.push_back({QString::fromStdString(msg.text), msg.df_hz});
   }
-  stats_label_->setText(QString("%1 槽 · %2 条 · 解码 %3 ms")
+  stats_label_->setText(QString(radio::app::I18n::t("%1 槽 · %2 条 · 解码 %3 ms"))
                             .arg(slot.toString("hh:mm:ss"))
                             .arg(result.messages.size())
                             .arg(result.decode_ms, 0, 'f', 0));

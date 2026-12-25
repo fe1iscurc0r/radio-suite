@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "app/i18n.h"
 #include "app/aprs_messages_dialog.h"
 #include "app/touch_dialog.h"
 
@@ -140,7 +141,7 @@ void AprsMessagesDialog::reload(const radio::aprs::MessageStore& store) {
     outbox_->setItem(i, 5, new QTableWidgetItem(QString::fromStdString(m.text)));
   }
 
-  summary_->setText(QString("未读 %1 / 收 %2 / 发 %3 · 本机 %4")
+  summary_->setText(QString(radio::app::I18n::t("未读 %1 / 收 %2 / 发 %3 · 本机 %4"))
                         .arg(store.unread())
                         .arg(inbox.size())
                         .arg(outbox.size())

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "app/i18n.h"
 #include "app/sstv_dialog.h"
 
 #include "ui_common/theme.h"
@@ -147,7 +148,7 @@ void SstvDialog::onDecode() {
     }
   rx_view_->setPixmap(QPixmap::fromImage(
       rx_img_.scaled(320, 240, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
-  info_->setText(QString("解码完成：%1").arg(path.section('/', -1)));
+  info_->setText(QString(radio::app::I18n::t("解码完成：%1")).arg(path.section('/', -1)));
 }
 
 void SstvDialog::onPickImage() {
@@ -169,7 +170,7 @@ void SstvDialog::onPickImage() {
   preview_->setPixmap(QPixmap::fromImage(
       img_.scaled(w, h, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
   gen_btn_->setEnabled(true);
-  info_->setText(QString("已选：%1 → %2 %3×%4 → 点「生成 .wav」")
+  info_->setText(QString(radio::app::I18n::t("已选：%1 → %2 %3×%4 → 点「生成 .wav」"))
                      .arg(path.section('/', -1),
                           radio::core::sstv::modeName(mode))
                      .arg(w).arg(h));
@@ -219,7 +220,7 @@ void SstvDialog::onGenerate() {
   f.write(reinterpret_cast<const char*>(pcm.data()),
           static_cast<qint64>(data_bytes));
   f.close();
-  info_->setText(QString("已生成：%1（%2 KB，%3 秒，%4）\n播放它进电台 MOD 即可发射；或直接点「一键发射」")
+  info_->setText(QString(radio::app::I18n::t("已生成：%1（%2 KB，%3 秒，%4）\n播放它进电台 MOD 即可发射；或直接点「一键发射」"))
                      .arg(out_path)
                      .arg(data_bytes / 1024)
                      .arg(secs, 0, 'f', 1)

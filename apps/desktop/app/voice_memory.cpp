@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "app/i18n.h"
 #include "app/voice_memory.h"
 
 #include "ui_common/theme.h"
@@ -158,7 +159,7 @@ void VoiceMemoryDialog::onRecordToggle() {
     writeWav(rec_path_, rec_pcm_);
     rec_btn_->setText("● 录音");
     refreshList();
-    status_->setText(QString("已保存 %1（%2s）")
+    status_->setText(QString(radio::app::I18n::t("已保存 %1（%2s）"))
                          .arg(rec_path_.section('/', -1))
                          .arg(rec_pcm_.size() / double(kRate), 0, 'f', 1));
   }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // radio-suite · app/kanban_panel.cpp — 看板（PSDR 进度 + 备忘录，真源课表 :8787）
+#include "app/i18n.h"
 #include "kanban_panel.h"
 
 #include "ui_common/theme.h"
@@ -90,7 +91,7 @@ void KanbanPanel::buildUi() {
   top->addWidget(head_label_);
   refresh_btn_ = new QPushButton(tr("刷新"), this);
   refresh_btn_->setToolTip(
-      tr("从课表服务（%1）拉取最新快照与备忘录").arg(base_));
+      radio::app::I18n::t("从课表服务（%1）拉取最新快照与备忘录").arg(base_));
   top->addWidget(refresh_btn_);
   root->addLayout(top);
 
@@ -163,7 +164,7 @@ void KanbanPanel::buildUi() {
 }
 
 void KanbanPanel::markUnreachable(const QString& reason) {
-  state_label_->setText(tr("⚠ 课表服务不可达：%1（base: %2）").arg(reason, base_));
+  state_label_->setText(radio::app::I18n::t("⚠ 课表服务不可达：%1（base: %2）").arg(reason, base_));
 }
 
 void KanbanPanel::applySnapshot(const QJsonObject& snap) {
@@ -173,12 +174,11 @@ void KanbanPanel::applySnapshot(const QJsonObject& snap) {
   const int pct = total > 0 ? qRound(done * 100.0 / total) : 0;
 
   head_label_->setText(
-      QStringLiteral("已完成 %1 / %2（%3%）").arg(done).arg(total).arg(pct));
+      radio::app::I18n::t(QStringLiteral("已完成 %1 / %2（%3%）")).arg(done).arg(total).arg(pct));
   progress_->setValue(pct);
 
   const QJsonObject head = snap.value("head").toObject();
-  meta_label_->setText(QStringLiteral(
-                           "%1 · 分支 %2 · 最后提交 <code>%3</code> %4 · 共 %5 次提交 · 工作区改动 %6 文件")
+  meta_label_->setText(radio::app::I18n::t(QStringLiteral("%1 · 分支 %2 · 最后提交 <code>%3</code> %4 · 共 %5 次提交 · 工作区改动 %6 文件"))
                            .arg(esc(snap.value("repo").toString()),
                                 esc(snap.value("branch").toString()))
                            .arg(esc(head.value("hash").toString()))
@@ -226,12 +226,12 @@ void KanbanPanel::applySnapshot(const QJsonObject& snap) {
   if (now_rows.isEmpty()) {
     now_label_->setText(tr("手头没有待办（进行中/未开始为空）"));
   } else {
-    now_label_->setText(QStringLiteral("<b>手头的事</b><br>%1")
+    now_label_->setText(radio::app::I18n::t(QStringLiteral("<b>手头的事</b><br>%1"))
                             .arg(now_rows.join(QStringLiteral("<br>"))));
   }
   if (!blocked_rows.isEmpty()) {
     now_label_->setText(now_label_->text() +
-                        QStringLiteral("<br><br><b>阻塞（都在等门）</b><br>%1")
+                        radio::app::I18n::t(QStringLiteral("<br><br><b>阻塞（都在等门）</b><br>%1"))
                             .arg(blocked_rows.join(QStringLiteral("<br>"))));
   }
 
@@ -244,7 +244,7 @@ void KanbanPanel::applySnapshot(const QJsonObject& snap) {
                             esc(cm.value("date").toString().right(5)),
                             esc(cm.value("subject").toString()));
   }
-  commits_label_->setText(QStringLiteral("<b>最近提交（近 14 天 %1 次）</b><br>%2")
+  commits_label_->setText(radio::app::I18n::t(QStringLiteral("<b>最近提交（近 14 天 %1 次）</b><br>%2"))
                               .arg(snap.value("recentCount").toInt())
                               .arg(commit_rows.join(QStringLiteral("<br>"))));
 }
@@ -287,7 +287,7 @@ void KanbanPanel::loadSnapshot() {
       [this](const QJsonObject& o) {
         applySnapshot(o);
         state_label_->setText(
-            tr("数据源：%1 · 快照 %2")
+            radio::app::I18n::t("数据源：%1 · 快照 %2")
                 .arg(base_, esc(o.value("generatedAt").toString())));
       },
       [this](const QString& reason) { markUnreachable(reason); });

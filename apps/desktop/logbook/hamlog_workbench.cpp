@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // HamLog 工作台 v2 实现——功能面对齐原版 R1.0.0（对照表见 hamlog_workbench.h）
+#include "app/i18n.h"
 #include "logbook/hamlog_workbench.h"
 
 #include "ui_common/theme.h"
@@ -125,7 +126,7 @@ HamLogWorkbench::HamLogWorkbench(QWidget* parent) : QWidget(parent) {
 
 void HamLogWorkbench::refresh() {
   const bool ok = db_.available();
-  title_->setText(ok ? QString("HamLog 工作台 v2（C++ 对齐原版功能面）· %1")
+  title_->setText(ok ? QString(radio::app::I18n::t("HamLog 工作台 v2（C++ 对齐原版功能面）· %1"))
                            .arg(db_.defaultDbPath())
                      : "HamLog 库未找到（先运行一次 HamLog）");
   if (!ok) return;
@@ -162,7 +163,7 @@ void HamLogWorkbench::statBand(const std::vector<Qso>& qsos) {
     else ++other;
     if (q.qsl_send.isEmpty()) ++qsl_debt;
   }
-  stat_->setText(QString("共 %1 条 · HF %2 · V/UHF+ %3 · 其他 %4 · QSL 卡债 %5（橙标）")
+  stat_->setText(QString(radio::app::I18n::t("共 %1 条 · HF %2 · V/UHF+ %3 · 其他 %4 · QSL 卡债 %5（橙标）"))
                      .arg(qsos.size()).arg(hf).arg(v_u).arg(other).arg(qsl_debt));
 }
 
@@ -273,7 +274,7 @@ void HamLogWorkbench::onExport() {
   if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) return;
   f.write(toAdif(qsos, db_.myCallsign()).toUtf8());
   f.close();
-  stat_->setText(QString("已导出 %1 条 → %2").arg(qsos.size()).arg(path));
+  stat_->setText(QString(radio::app::I18n::t("已导出 %1 条 → %2")).arg(qsos.size()).arg(path));
 }
 
 }  // namespace radio::logbook
