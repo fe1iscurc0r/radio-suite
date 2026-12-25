@@ -38,7 +38,7 @@ ConnectDialog::ConnectDialog(app::LinkPrefs prefs, QWidget* parent)
   mode_->addItem(bridge ? "C++ 原生 UDP（RS-BA1 直连电台）"
                         : "C++ 原生 UDP（RS-BA1，电台侧要有网口/RS-BA1）");
   mode_->addItem("CI-V over TCP（串口网关透传）");
-  if (bridge) mode_->addItem("rsba1-core Python 桥（后手兜底）");
+  if (bridge) mode_->addItem("icom-link-core Python 桥（后手兜底）");
   mode_->setCurrentIndex(app::modeIndexFromLink(prefs_.link, bridge));
   row1->addWidget(mode_, 1);
   root->addLayout(row1);
