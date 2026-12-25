@@ -1189,6 +1189,9 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
     见 §7-26。
 
 - **2026-12-24 发布签名 + macOS flake 根治**：
+  - **签名口径（用户拍板 2026-12-24）**：当前开发阶段**一律 debug 签名装机**，
+    release 签名留到真要发行再启用。下面的 keystore/脚本是**留档备用**，不是日常流程；
+    debug→release 换签必须先 `adb uninstall`（签名互斥，会清应用设置）。
   - **release keystore**（仓外，换机必须带走备份，丢了就没法给已装用户升级）：
     `%USERPROFILE%\.android\radio-suite-release.keystore`（alias `radio-suite-release`，
     RSA2048，30 年，SHA-256 指纹 `eec1a061…174479c`）+ 同目录 `radio-suite-release.password.txt`。
@@ -1198,7 +1201,8 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
     已签包 `apksigner verify` 通过。**真机冒烟已完成（2026-12-24）**：卸 debug 版后普通
     `adb install` 被 MIUI 拦（`INSTALL_FAILED_USER_RESTRICTED`），走 §7-17 的 root 路子
     （push 到 `/data/local/tmp` + `su -c 'pm install -r'`）装上，起界面 + 语言切换往返通过。
-    后续同签名升级可直接 `pm install -r`，设置不丢。
+    冒烟后已换回 **debug 签名包**（当前手机即 debug 版）；后续 debug 迭代直接
+    `pm install -r`，设置不丢。
   - **macOS CI 老 flake 定案**：`test_sidecar_engine.cpp`「missing program fails fast」
     赌的是 `start()` 同步判死——Windows 的 QProcess 同步置 `FailedToStart`，
     macOS/Linux 走事件循环异步派发 → 状态停在 Starting(1)，`REQUIRE` 红。
