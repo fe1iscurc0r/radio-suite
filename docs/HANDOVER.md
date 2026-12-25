@@ -1230,6 +1230,11 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
   - 顺带：手机 Log.db 被塞了 30 条 BG5T 测试 QSO（验证 recent(8) 用），下次真机
     使用前建议清掉：`su -c 'rm /data/data/org.radiosuite.app/files/HamLog/Log.db'`。
 
+- **2026-12-25 scratchpad 调研落盘**：竞品定位/解码优化/内置电台界面/SDR 策略的
+  可借鉴清单写在 **`docs/scratchpad-survey-2026-12-25.md`**（含建议动手顺序，
+  首推瀑布图帧历史重绘 + 30fps 节流、STRIPE 式占用判定、rtl_tcp 源、频段门禁 profile 化）。
+  用户口径备忘：**后续不限业余波段（小功率豁免）+ 会买 SDR**——门禁 profile 化是前置。
+
 
 
 ## 7. 已知坑（省接手人时间）
