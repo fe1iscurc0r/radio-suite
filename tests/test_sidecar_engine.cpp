@@ -176,6 +176,7 @@ TEST_CASE("sidecar launcher: non-json health body keeps waiting then fails",
 
 TEST_CASE("sidecar launcher: missing program fails fast and owns nothing",
           "[engine][sidecar]") {
+  qtTestGuiApp();  // FailedToStart 在 macOS/Linux 上是异步信号，要事件循环
   SidecarSpec s;
   s.program = "definitely-not-a-real-binary-radio-suite";
   s.port = 1;
@@ -185,7 +186,9 @@ TEST_CASE("sidecar launcher: missing program fails fast and owns nothing",
   SidecarLauncher launcher;
   launcher.configure(s);
   launcher.start();
-  REQUIRE(launcher.state() == SidecarLauncher::State::Failed);
+  // Windows 在 start() 内同步判死（首轮谓词即真）；macOS/Linux 要过一轮事件循环
+  // 才收到 errorOccurred——两边统一用 wait 兜底，别再赌同步。
+  REQUIRE(waitUntil([&] { return launcher.state() == SidecarLauncher::State::Failed; }, 4000));
   CHECK_FALSE(launcher.ownsProcess());
   CHECK(launcher.lastError().contains("无法启动"));
   launcher.stop();  // 幂等：不得崩

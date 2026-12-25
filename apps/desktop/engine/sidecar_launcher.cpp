@@ -20,6 +20,14 @@ SidecarLauncher::SidecarLauncher(QObject* parent) : QObject(parent) {
   connect(&proc_, &QProcess::errorOccurred, this,
           [this](QProcess::ProcessError e) {
             if (state_ != State::Starting && state_ != State::Ready) return;
+            if (e == QProcess::FailedToStart) {
+              // macOS/Linux 上 start() 的失败是异步派发的（Windows 同步，见 start()
+              // 内的快速路径）：进程压根不存在，谈不上所有权，也没有可等的端点
+              // ——停掉探测直接判死，与同步路径语义一致。
+              owns_proc_ = false;
+              poll_.stop();
+              deadline_.stop();
+            }
             setState(State::Failed,
                      e == QProcess::FailedToStart
                          ? QStringLiteral("sidecar 进程无法启动：%1（program=%2）")
