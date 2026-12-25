@@ -40,7 +40,7 @@ int main(int argc, char* argv[]) {
       "radio-suite M0 spike — 独立业余电台控制台（AGPL-3.0）");
   QCommandLineOption mock_opt("mock", "使用内置 mock 电台");
   QCommandLineOption radio_opt("radio", "真机链路（主线=C++ 原生 UDP 转写）：电台 IP", "host");
-  QCommandLineOption radio_py_opt("radio-py", "后手兜底：改走 rsba1-core Python 桥（真机验证栈）");
+  QCommandLineOption radio_py_opt("radio-py", "后手兜底：改走 icom-link-core Python 桥（真机验证栈）");
   QCommandLineOption user_opt("user", "电台侧 RS-BA1 用户名", "user");
   QCommandLineOption pass_opt("pass", "电台侧 RS-BA1 密码", "pass");
   QCommandLineOption python_opt("python", "Python 解释器（默认 PATH 上的 python）", "exe");

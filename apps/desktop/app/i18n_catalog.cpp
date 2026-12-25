@@ -112,7 +112,7 @@ const Entry kEntries[] = {
   {"radio-suite — IC-705 控制台", "radio-suite — IC-705 console"},
   {"rigplane sidecar 起停与健康探测（关闭本面板即回收它拉起的进程）", "rigplane sidecar start/stop & health probe (closing this panel reclaims its process)"},
   {"rigplane sidecar：连局域网里另一台机器上的实例（手机端只能走 attach）", "rigplane sidecar: attach to an instance on another LAN machine (phone: attach only)"},
-  {"rsba1-core Python 桥（后手兜底）", "rsba1-core Python bridge (fallback)"},
+  {"icom-link-core Python 桥（后手兜底）", "icom-link-core Python bridge (fallback)"},
   {"≤16 可打印 ASCII", "≤16 printable ASCII"},
   {"── 数据通路 ──", "── Data path ──"},
   {"■ 停止", "■ Stop"},

@@ -119,7 +119,7 @@ QVector<ReportRow> buildDeviceReport(const ReportInput& in) {
                                        "的透传网关，不是 rigctld（文本协议，套不进 CI-V "
                                        "专有命令）")
                       : QStringLiteral("本构建没编 Qt6::Network"));
-  rows << makeRow("电台链路", "Python 桥（rsba1-core）",
+  rows << makeRow("电台链路", "Python 桥（icom-link-core）",
                   android ? ProbeState::NotApplicable
                           : (in.rig_bridge_available ? ProbeState::Ok
                                                      : ProbeState::Missing),

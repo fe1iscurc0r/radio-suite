@@ -16,7 +16,7 @@
 | 项 | 值 |
 |---|---|
 | 工作区 | `D:/my git/radio-suite`（**独立仓**，AGPL-3.0-or-later） |
-| 兄弟仓 | `D:/my git/_rsba1-core_sync` = 本仓 `libs/protocol/rsba1-core` 的来源（MIT，**旧仓，准备与 rigplane 合并**） |
+| 兄弟仓 | `D:/my git/_icom-link-core_sync` = 本仓 `libs/protocol/rsba1-core` 的来源（MIT，**2026-12-25 更名 rsba1-core → icom-link-core**，GitHub 旧 URL 自动重定向；包 import 名仍 `rsba1`；subtree 目录暂不挪） |
 | 上游素材 | `D:/my git/RS-BA1`（原厂定义文件+手册）、`D:/my git/rs-ba1-reverse`（逆向文档/CHM 提取） |
 | 原版 HamLog 源码 | `C:/Users/ASUS/Desktop/HamLog/programs/R1.0.0/`（功能对照基准） |
 | 父仓 | `D:/my git`（**是另一个 git 仓**，radio-suite 是它下面的独立仓，勿在其上提交本仓文件） |
@@ -36,7 +36,7 @@ include 双根：`apps/desktop` + `libs/dsp`（`core/xxx.h`、`dsp/xxx.h` 前缀
 
 ## 3. 三方关系（师傅定案，勿推翻）
 
-- **rsba1-core（MIT 旧仓）** → 准备与 **rigplane 合并**；本仓只存跟随副本
+- **icom-link-core（MIT，原 rsba1-core）** → 并入 **rigplane**；本仓只存跟随副本 `libs/protocol/rsba1-core`
   （fixtures 生成 + Python 桥 import），合并落地后该目录退役。
 - **rigplane（MIT）= 引擎**，sidecar 方式跑（REST/WS/音频/rigctld）。
 - **radio-suite（AGPL 新仓）** = 引擎的**独立客户端路线**：不抄 rigplane 代码、
@@ -93,8 +93,12 @@ include 双根：`apps/desktop` + `libs/dsp`（`core/xxx.h`、`dsp/xxx.h` 前缀
     （MOR-4456）。我方工装复跑：3.6.5 通过（12.6s 开门）、**3.6.7 亦通过且更快
     （2.52 / 3.03 / 7.77s，0 条卡住）**。两条回帖已于 2026-12-22 发送：
     `#4352` comment `7955992098`、`#4340` comment `7955993115`。
+     **2026-12-25 状态**：#4352 已关闭；#4340 上游末条评论明确
+     “A small first PR for the MCP extra is welcome”——「暂不提 PR」解除，
+     MCP 小 PR 随时可发（前提：先按四条件把适配层落进 icom-link-core）。
+     同日仓库更名 rsba1-core → **icom-link-core**（本地目录同步改名）。
     **对外承诺过的事（别忘）**：① 按上游要求**暂不提 PR**；② 进 rigplane 的代码
-    一律从 **MIT 的 rsba1-core** 出，AGPL 主仓不外灌，工装若被吸收按 MIT 提供；
+    一律从 **MIT 的 icom-link-core（原 rsba1-core）** 出，AGPL 主仓不外灌，工装若被吸收按 MIT 提供；
     ③ MCP 适配层按他们四个条件做（optional extra / 只走既有 command path /
     工具表由 capabilities 派生 / 无真机测试），**代码落 rsba1-core 不是本仓**；
     ④ 逆向 Icom 的可执行依赖逐步清零，从"使用"转"参考"。详见
@@ -799,7 +803,7 @@ cmd //c "build\android_build.bat apk"          # 打 APK（release 未签名，�
   `/healthz` 200），源码依据 `startup_critical_path()` 已 slot-aware（MOR-5291）+
   TX_STATE critical 空集（MOR-4456）。`#4340` 裁决：MCP 欢迎进上游（optional extra、
   走既有 command path、能力派生工具表、无硬件测试）；mailslot/`UtyCtrl.dll` 拒收
-  → 定性为「归属明确」，留 rsba1-core 自持 + 版本哨兵。
+  → 定性为「归属明确」，留 icom-link-core（原 rsba1-core）自持 + 版本哨兵。
 - **L7 落地（#94，merge `28405af`）**：`tools/upstream/` 四件工装（gate_probe /
   ws_probe / toml_probe / make_scope_v2_fixtures，自持 mock，不 import 上游测试文件）；
   scope **v2** 56B 帧迁移 + 订阅握手（`apps/spike/scope_wire.*`，fixture 由上游
