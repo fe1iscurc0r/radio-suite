@@ -7,7 +7,8 @@ if(Qt6Widgets_FOUND AND Qt6Network_FOUND)
     font_proxy_settings.cpp
     # R9：i18n 单例与目录放公共库——app、logbook、各 UI 测试目标都要用
     "${CMAKE_SOURCE_DIR}/apps/desktop/app/i18n.cpp"
-    "${CMAKE_SOURCE_DIR}/apps/desktop/app/i18n_catalog.cpp")
+    "${CMAKE_SOURCE_DIR}/apps/desktop/app/i18n_catalog.cpp"
+    "${CMAKE_SOURCE_DIR}/apps/desktop/app/touch_scroll.cpp")
   add_library(radio::ui_common ALIAS radio_ui_common)
   set_target_properties(radio_ui_common PROPERTIES AUTOMOC ON)
   target_compile_features(radio_ui_common PUBLIC cxx_std_20)

@@ -8,6 +8,7 @@
 #include "app/MainWindow.h"
 #include "app/launch_config.h"
 #include "app/i18n.h"
+#include "app/touch_scroll.h"
 #include "session/session.h"
 #include "app/touch_dialog.h"
 #include "ui_common/app_settings.h"
@@ -30,6 +31,9 @@ int main(int argc, char* argv[]) {
   // R9：恢复持久化语言（ui/lang）并装全局事件过滤器——任何顶层窗口 Show 时
   // 自动套用当前语言，后建的对话框无需逐个接线。
   radio::app::I18n::instance().install();
+  // R10：Android 上给所有 QAbstractItemView 在 Show 时抓 QScroller 手势
+  // （P375 换掉全局 QScroller 后列表划不动的对症修复；桌面空操作）
+  radio::app::installTouchScrollGrantor();
 
   QCommandLineParser cli;
   cli.setApplicationDescription(
