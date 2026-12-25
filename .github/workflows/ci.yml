@@ -34,6 +34,7 @@ jobs:
           - os: macos-latest
             build_gui: ON
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45  # macOS 一轮实测 ~36 分钟，留余量；挂死时不再白烧配额
     steps:
       - uses: actions/checkout@v4
 
