@@ -97,6 +97,20 @@ include 双根：`apps/desktop` + `libs/dsp`（`core/xxx.h`、`dsp/xxx.h` 前缀
      “A small first PR for the MCP extra is welcome”——「暂不提 PR」解除，
      MCP 小 PR 随时可发（前提：先按四条件把适配层落进 icom-link-core）。
      同日仓库更名 rsba1-core → **icom-link-core**（本地目录同步改名）。
+     **2026-12-27 状态（IC4 已交付）**：MCP 桥直接按四条件做成 rigplane-core 的
+     PR **rigplane/rigplane-core#5627**（分支 `feat/mcp-extra`，commit `1986ce1`，
+     本地工作树 `D:\tmp\ic4-wt`；fork 在 fe1iscurc0r/rigplane-core）。
+     形态：`rigplane[mcp]` optional extra，stdio 服务器是 web API 的纯客户端
+     （POST /api/v1/commands + GET /api/v1/state，零绕过）；工具表由
+     GET /api/v1/capabilities ∩ 命令词表派生——为此新增运行时端点
+     **GET /api/v1/commands/vocabulary**（builder 收进 `web.command_vocabulary.py`，
+     generator 脚本复用之，fixture 字节一致）。命令→capability 门：
+     `_ensure_capability` 调用点静态镜像（64 对，一致性测试锁死）∪
+     descriptor.required_capability。硬件无关测试 3 个文件 39 用例全绿；
+     IC-7610 sim 端到端 146 工具、ptt forbidden 拒出、tsql 缺 cap 时正确掉工具。
+     注：适配层代码直接长在 fork 上（全 MIT 新写，未从 AGPL 主仓搬行；
+     icom-link-core 自己的 radio_link_server MCP 原样保留给本栈自用）。
+     #4340 已回帖挂 PR 链接（issuecomment-8113683414）。待办：盯 CI/评审。
     **对外承诺过的事（别忘）**：① 按上游要求**暂不提 PR**；② 进 rigplane 的代码
     一律从 **MIT 的 icom-link-core（原 rsba1-core）** 出，AGPL 主仓不外灌，工装若被吸收按 MIT 提供；
     ③ MCP 适配层按他们四个条件做（optional extra / 只走既有 command path /
