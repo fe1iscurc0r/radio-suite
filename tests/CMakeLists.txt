@@ -102,6 +102,20 @@ target_link_libraries(radio_session_tests PRIVATE
 set_target_properties(radio_session_tests PROPERTIES AUTOMOC ON)
 catch_discover_tests(radio_session_tests)
 
+# DX Cluster 客户端 + 解析器（需 radio::cluster，其本身需 Qt6::Network）。
+if(TARGET radio::cluster)
+  add_executable(radio_cluster_tests test_cluster.cpp)
+  target_include_directories(radio_cluster_tests PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${CMAKE_SOURCE_DIR}/apps/desktop")
+  target_link_libraries(radio_cluster_tests PRIVATE
+    radio::cluster
+    Qt6::Network
+    Catch2::Catch2WithMain)
+  set_target_properties(radio_cluster_tests PROPERTIES AUTOMOC ON)
+  catch_discover_tests(radio_cluster_tests)
+endif()
+
 # 「要不要编 bus 测试」的口径只能有一个：radio::bus 这个目标在不在。
 # bus/CMakeLists.txt 已经按 Qt6::HttpServer 的存在与版本（>=6.8）决定建不建这个库；
 # 这里原来自己 find_package(Qt6HttpServer QUIET) + if(_FOUND) 判一遍，两个口径会分叉——

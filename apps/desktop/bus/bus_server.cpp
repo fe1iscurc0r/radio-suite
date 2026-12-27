@@ -181,6 +181,15 @@ bool BusServer::start(const Config& cfg, QString* error) {
     return QHttpServerResponse(QByteArrayLiteral("application/json"),
                                spectrumJson());
   });
+  // ---- DX Cluster 实时 spot（硬差距②：主流 logger 的 band-map 输入面）----
+  // provider 由 main 注入（解耦 bus↔cluster）；未接入返回空数组。
+  http_.route("/api/spots", [this](const QHttpServerRequest& req) {
+    if (!authorized(req))
+      return QHttpServerResponse(QHttpServerResponder::StatusCode::Unauthorized);
+    const QJsonArray arr = spots_provider_ ? spots_provider_() : QJsonArray{};
+    return QHttpServerResponse(QByteArrayLiteral("application/json"),
+                               QJsonDocument(arr).toJson(QJsonDocument::Compact));
+  });
   // ---- PWA 控制出口（273 阶段二薄片：PTT/调谐，走 session 唯一出口）----
   http_.route("/api/control", QHttpServerRequest::Method::Post,
               [this](const QHttpServerRequest& req) {

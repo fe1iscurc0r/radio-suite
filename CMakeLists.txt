@@ -44,6 +44,7 @@ add_subdirectory(apps/desktop/audio)    # RtAudio (MIT, vendor/)：SSTV/DV 播�
 add_subdirectory(apps/desktop/iq)       # IQ 源（rtl_tcp，Qt6::Network 缺失自动跳过）
 add_subdirectory(apps/desktop/modes)    # 表驱动模式注册表（纯标准库）
 add_subdirectory(apps/desktop/engine)   # rigplane sidecar 启动/生命周期（Qt6::Network 缺失自动跳过）
+add_subdirectory(apps/desktop/cluster)  # DX Cluster telnet 客户端 + spot 解析（Qt6::Network 缺失自动跳过）
 add_subdirectory(tools)                 # 台架小工具（ft8play）：内部判断平台与依赖
 if(BUILD_GUI)
   add_subdirectory(apps/desktop/app)

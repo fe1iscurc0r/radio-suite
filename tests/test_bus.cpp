@@ -586,3 +586,24 @@ TEST_CASE("qso log requires a callsign and exports ADIF records", "[bus][qso]") 
   CHECK(adif.body.contains("<CALL:6>BH2XYZ"));
   CHECK(adif.body.count("<EOR>") == 2);
 }
+
+TEST_CASE("bus /api/spots: unauth 401, empty without provider, JSON with provider",
+          "[bus][spots][http]") {
+  BusFixture f("secret");
+  // 未带 token → 401
+  CHECK(httpGet(f.server->port(), "/api/spots").status == 401);
+  // 无 provider → 空数组
+  const auto empty = httpGet(f.server->port(), "/api/spots?token=secret");
+  REQUIRE(empty.status == 200);
+  CHECK(empty.body.trimmed() == "[]");
+
+  // 注入 stub provider（不依赖 cluster 模块）
+  f.server->setSpotsProvider([] {
+    return QJsonArray{QJsonObject{{"spotted", "JN1XYZ"}, {"freq_khz", 14074.0},
+                                 {"mode", "FT8"}, {"age_s", 3.0}}};
+  });
+  const auto with = httpGet(f.server->port(), "/api/spots?token=secret");
+  REQUIRE(with.status == 200);
+  CHECK(with.body.contains("\"spotted\":\"JN1XYZ\""));
+  CHECK(with.body.contains("\"mode\":\"FT8\""));
+}
