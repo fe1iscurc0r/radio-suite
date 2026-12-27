@@ -315,7 +315,35 @@ void adifField(QString* out, const char* name, const QString& value) {
   out->append(
       QString("<%1:%2>%3").arg(name).arg(value.toUtf8().size()).arg(value));
 }
+
+// ADIF 官方波段名表（MHz 闭区间，主流火腿分配；含 WARC 30/17/12m）。
+// 区间重叠的区域别名（如 R1 的 75m）取最广用名，与多数 logger 导出口径一致。
+struct BandRow {
+  double lo, hi;
+  const char* name;
+};
+constexpr BandRow kBands[] = {
+    {0.1357, 0.1378, "2200m"},   {0.472, 0.479, "630m"},
+    {1.8, 2.0, "160m"},          {3.5, 4.0, "80m"},
+    {5.06, 5.45, "60m"},         {7.0, 7.3, "40m"},
+    {10.1, 10.15, "30m"},        {14.0, 14.35, "20m"},
+    {18.068, 18.168, "17m"},     {21.0, 21.45, "15m"},
+    {24.89, 24.99, "12m"},       {28.0, 29.7, "10m"},
+    {50.0, 54.0, "6m"},          {70.0, 71.0, "4m"},
+    {144.0, 148.0, "2m"},        {222.0, 225.0, "1.25m"},
+    {420.0, 450.0, "70cm"},      {902.0, 928.0, "33cm"},
+    {1240.0, 1300.0, "23cm"},    {2300.0, 2450.0, "13cm"},
+    {3300.0, 3500.0, "9cm"},     {5650.0, 5925.0, "6cm"},
+    {10000.0, 10500.0, "3cm"},   {24000.0, 24250.0, "1.25cm"},
+};
 }  // namespace
+
+QString bandForFreq(double freq_mhz) {
+  for (const BandRow& b : kBands)
+    if (freq_mhz >= b.lo && freq_mhz <= b.hi)
+      return QString::fromLatin1(b.name);
+  return {};
+}
 
 QString toAdif(const std::vector<Qso>& qsos, const QString& my_call) {
   QString out;
@@ -323,8 +351,11 @@ QString toAdif(const std::vector<Qso>& qsos, const QString& my_call) {
   for (const Qso& q : qsos) {
     adifField(&out, "CALL", q.callsign);
     adifField(&out, "STATION_CALLSIGN", my_call);
-    if (q.freq_mhz > 0)
+    if (q.freq_mhz > 0) {
       adifField(&out, "FREQ", QString::number(q.freq_mhz, 'f', 6));
+      // LoTW 按 band 匹配：缺 BAND 的记录在 ARRL 侧拒配（award 同样按 band 计）
+      adifField(&out, "BAND", bandForFreq(q.freq_mhz));
+    }
     adifField(&out, "QSO_DATE", QString("%1%2%3")
                                   .arg(q.year, 4, 10, QChar('0'))
                                   .arg(q.month, 2, 10, QChar('0'))
