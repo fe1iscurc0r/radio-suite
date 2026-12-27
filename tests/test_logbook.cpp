@@ -124,7 +124,8 @@ TEST_CASE("bandForFreq maps ADIF official bands incl. WARC and edges",
   CHECK(bandForFreq(145.5) == "2m");
   CHECK(bandForFreq(433.0) == "70cm");
   CHECK(bandForFreq(1296.0) == "23cm");
-  CHECK(bandForFreq(2320.0) == "13cm");
+  // core 权威表止于 23cm：更高频段（13cm…）刻意不导出别名，宁缺毋错。
+  CHECK(bandForFreq(2320.0) == "");
   CHECK(bandForFreq(0.0) == "");
   CHECK(bandForFreq(-1.0) == "");
 }
