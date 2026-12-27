@@ -53,10 +53,10 @@ QslUploadResult parseQrzReply(const QByteArray& body, int network_error) {
     // QRZ 的 duplicate 是良性拒收，计数不算失败整批。
     return r;
   }
-  QRegularExpression acc(QStringLiteral("<Status>\\s*Accepted",
-                                         QRegularExpression::CaseInsensitiveOption));
-  QRegularExpression rej(QStringLiteral("<Status>\\s*Rejected",
-                                         QRegularExpression::CaseInsensitiveOption));
+  QRegularExpression acc(QStringLiteral("<Status>\\s*Accepted"),
+                       QRegularExpression::CaseInsensitiveOption);
+  QRegularExpression rej(QStringLiteral("<Status>\\s*Rejected"),
+                       QRegularExpression::CaseInsensitiveOption);
   r.accepted = countMatches(text, acc);
   r.rejected = countMatches(text, rej);
   const QString result = qrzValue(body, "Result");
@@ -115,14 +115,12 @@ QslUploadResult parseEqslReply(const QByteArray& body, int network_error) {
       return r;
     }
   }
-  QRegularExpression processed(QStringLiteral(
-      "(?:Processed|Recorded|imported)[^0-9]*(\\d+)",
-      QRegularExpression::CaseInsensitiveOption));
+  QRegularExpression processed(QStringLiteral("(?:Processed|Recorded|imported)[^0-9]*(\\d+)"),
+                           QRegularExpression::CaseInsensitiveOption);
   const auto mp = processed.match(text);
   if (mp.hasMatch()) r.accepted = mp.captured(1).toInt();
-  QRegularExpression dupes(QStringLiteral(
-      "(\\d+)[^0-9]*(?:already|duplicate)",
-      QRegularExpression::CaseInsensitiveOption));
+  QRegularExpression dupes(QStringLiteral("(\\d+)[^0-9]*(?:already|duplicate)"),
+                       QRegularExpression::CaseInsensitiveOption);
   const auto md = dupes.match(text);
   if (md.hasMatch()) r.rejected = md.captured(1).toInt();
   r.ok = !text.trimmed().isEmpty();  // 收到良性回执即成功
