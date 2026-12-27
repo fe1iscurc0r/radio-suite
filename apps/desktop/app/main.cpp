@@ -15,6 +15,11 @@
 #include "ui_common/font_proxy_settings.h"
 #ifdef RADIO_SUITE_HAVE_BUS
 #include "bus/bus_server.h"
+#ifdef RADIO_SUITE_HAVE_LOGBOOK
+#include <QSettings>
+#include "logbook/n1mm_udp.h"
+#include "ui_common/app_settings.h"
+#endif
 #include "bus/rigctld_server.h"
 #endif
 
@@ -104,6 +109,45 @@ int main(int argc, char* argv[]) {
     radio::bus::RigctldServer::Config rcfg;
     QString rerr;
     if (!rigctld.start(rcfg, &rerr)) qWarning() << rerr;
+#ifdef RADIO_SUITE_HAVE_LOGBOOK
+    // N1MM+ UDP 互操作（硬差距④）：n1mm_in=true 才监听（默认关，避免抢
+    // 竞赛机的 12060）。收到的 contactinfo/replace 去重后落 HamLog——
+    // 竞赛日志归 N1MM，主日志镜像归我们（bus/GUI/上传随后都能吃到）。
+    radio::logbook::N1mmListener n1mm;
+    {
+      QSettings st = radio::ui::appSettings();
+      if (st.value("n1mm_in").toBool()) {
+        quint16 nport =
+            static_cast<quint16>(st.value("n1mm_port", 12060).toUInt());
+        if (nport == 0) nport = 12060;
+        QString nerr;
+        QObject::connect(&n1mm,
+                         &radio::logbook::N1mmListener::contactReceived,
+                         [](const radio::logbook::N1mmContact& c) {
+          static radio::logbook::HamLogDb db;  // 默认路径，进程级单例足够
+          if (c.kind == radio::logbook::N1mmContact::Kind::Delete) return;
+          if (c.call.isEmpty() || c.freq_khz <= 0 || c.timestamp.isEmpty())
+            return;
+          const radio::logbook::Qso q = c.toQso();
+          bool dup = false;
+          for (const auto& e : db.search(q.callsign, 1000)) {
+            if (e.callsign.compare(q.callsign, Qt::CaseInsensitive) == 0 &&
+                e.year == q.year && e.month == q.month && e.day == q.day &&
+                e.time_hhmm == q.time_hhmm) { dup = true; break; }
+          }
+          if (dup) return;
+          if (db.insert(q))
+            qInfo() << "N1MM 落库:" << q.callsign << q.freq_mhz << "MHz";
+          else
+            qWarning() << "N1MM 落库失败:" << db.lastError();
+        });
+        if (n1mm.start(nport, &nerr))
+          qInfo() << "N1MM 监听:" << nport;
+        else
+          qWarning() << "N1MM 监听失败:" << nerr;
+      }
+    }
+#endif
     qInfo() << "headless 总线模式运行中，Ctrl+C 退出";
     return app.exec();
 #else
