@@ -10,6 +10,7 @@
 #include <QWidget>
 
 #include "logbook/logbook.h"
+#include "logbook/qrz_lookup.h"
 
 class QLabel;
 class QLineEdit;
@@ -31,7 +32,8 @@ class HamLogWorkbench : public QWidget {
   void onAddFromTemplate();   // 以选中记录预填新增（原版"补录同场通联"）
   void onRemove();            // 删除选中
   void onSettings();          // my_* 设置编辑
-  void onQrzLookup();         // QRZ.com 呼号查询（浏览器跳转）
+  void onQrzLookup();         // QRZ 查询：有账号内查，无账号浏览器跳转
+  void onQrzResult(const radio::logbook::QrzInfo& info);
   void refresh();
 
  private:
@@ -44,6 +46,7 @@ class HamLogWorkbench : public QWidget {
   QLineEdit* qrz_call_ = nullptr;
   QLabel* stat_ = nullptr;
   QLabel* title_ = nullptr;
+  QrzClient* qrz_ = nullptr;  // 惰性建（配了 qrz_user/qrz_pass 才内查）
 };
 
 }  // namespace radio::logbook

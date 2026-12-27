@@ -2,6 +2,7 @@
 #include "logbook/qso_edit_dialog.h"
 
 #include <QComboBox>
+#include <QCompleter>
 #include <QDateEdit>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -28,6 +29,13 @@ QsoEditDialog::QsoEditDialog(HamLogDb& db, Mode mode, const Qso& initial,
 
   callsign_ = new QLineEdit(qso_.callsign, this);
   form->addRow("对方呼号*:", callsign_);
+  // 呼号补全：历史库去重呼号，前缀匹配（HamLog 输入体验对齐）
+  {
+    auto* completer = new QCompleter(db_.distinctCallsigns(), callsign_);
+    completer->setCaseSensitivity(Qt::CaseInsensitive);
+    completer->setFilterMode(Qt::MatchStartsWith);
+    callsign_->setCompleter(completer);
+  }
   freq_ = new QLineEdit(qso_.freq_mhz > 0 ? QString::number(qso_.freq_mhz, 'f', 4)
                                           : QString(), this);
   form->addRow("频率 MHz:", freq_);

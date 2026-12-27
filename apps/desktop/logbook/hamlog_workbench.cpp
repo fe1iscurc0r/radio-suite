@@ -8,6 +8,7 @@
 #include <QDesktopServices>
 #include <QFileDialog>
 #include <QFile>
+#include <QHash>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QInputDialog>
@@ -15,10 +16,14 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QSet>
+#include <QSettings>
 #include <QTableWidget>
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include "core/dxcc.h"
+#include "ui_common/app_settings.h"
 #include "logbook/lotw_upload_dialog.h"
 #include "logbook/qso_edit_dialog.h"
 #include "ui_common/font_proxy_settings.h"
@@ -156,15 +161,29 @@ void HamLogWorkbench::refresh() {
 }
 
 void HamLogWorkbench::statBand(const std::vector<Qso>& qsos) {
-  int hf = 0, v_u = 0, other = 0, qsl_debt = 0;
+  int hf = 0, v_u = 0, other = 0, qsl_debt = 0, ambiguous = 0;
+  QSet<int> entities;
+  QHash<QString, radio::core::DxccResult> dxcc_cache;  // 同呼号只判一次
   for (const auto& q : qsos) {
     if (q.freq_mhz >= 1.5 && q.freq_mhz <= 30) ++hf;
     else if (q.freq_mhz >= 50) ++v_u;
     else ++other;
     if (q.qsl_send.isEmpty()) ++qsl_debt;
+    const QString key = q.callsign.trimmed().toUpper();
+    if (key.isEmpty()) continue;
+    auto it = dxcc_cache.find(key);
+    if (it == dxcc_cache.end()) {
+      it = dxcc_cache.insert(key, radio::core::dxccForCall(key));
+    }
+    const auto& dr = *it;
+    if (dr.definite) entities.insert(dr.best().code);
+    else if (!dr.candidates.isEmpty()) ++ambiguous;  // 共享分配：记待判不武断
   }
-  stat_->setText(QString(radio::app::I18n::t("共 %1 条 · HF %2 · V/UHF+ %3 · 其他 %4 · QSL 卡债 %5（橙标）"))
-                     .arg(qsos.size()).arg(hf).arg(v_u).arg(other).arg(qsl_debt));
+  stat_->setText(QString(radio::app::I18n::t(
+                         "共 %1 条 · DXCC≈%2 实体（另 %3 多义）· HF %4 · "
+                         "V/UHF+ %5 · 其他 %6 · QSL 卡债 %7（橙标）"))
+                     .arg(qsos.size()).arg(entities.size()).arg(ambiguous)
+                     .arg(hf).arg(v_u).arg(other).arg(qsl_debt));
 }
 
 int64_t HamLogWorkbench::selectedId() const {
@@ -258,7 +277,34 @@ void HamLogWorkbench::onQrzLookup() {
     stat_->setText("先输入呼号");
     return;
   }
-  QDesktopServices::openUrl(QUrl("https://www.qrz.com/lookup/" + call));
+  // 配了 XML 账号 → 应用内查；否则维持原版浏览器跳转。
+  QSettings st = radio::ui::appSettings();
+  const QString user = st.value(QStringLiteral("qrz_user")).toString();
+  const QString pass = st.value(QStringLiteral("qrz_pass")).toString();
+  if (user.isEmpty() || pass.isEmpty()) {
+    QDesktopServices::openUrl(QUrl("https://www.qrz.com/lookup/" + call));
+    return;
+  }
+  if (!qrz_) {
+    qrz_ = new QrzClient(user, pass, this);
+    connect(qrz_, &QrzClient::resultReady, this, &HamLogWorkbench::onQrzResult);
+  }
+  stat_->setText(QString(radio::app::I18n::t("QRZ 查询 %1…")).arg(call));
+  qrz_->lookup(call);
+}
+
+void HamLogWorkbench::onQrzResult(const QrzInfo& info) {
+  if (!info.ok) {
+    stat_->setText(QString(radio::app::I18n::t("QRZ 查询失败：%1")).arg(info.error));
+    return;
+  }
+  QStringList parts;
+  parts << info.call;
+  if (!info.name.isEmpty()) parts << info.name;
+  if (!info.qth.isEmpty()) parts << info.qth;
+  if (!info.grid.isEmpty()) parts << info.grid;
+  if (!info.dxcc.isEmpty()) parts << QStringLiteral("DXCC %1").arg(info.dxcc);
+  stat_->setText(parts.join(QStringLiteral(" · ")));
 }
 
 void HamLogWorkbench::onExport() {
