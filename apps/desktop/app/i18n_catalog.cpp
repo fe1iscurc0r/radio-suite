@@ -167,6 +167,7 @@ const Entry kEntries[] = {
    "%1 total · DXCC≈%2 entities (%3 ambiguous) · HF %4 · V/UHF+ %5 · other %6 · QSL backlog %7 (orange)"},
   {"QRZ 查询 %1…", "QRZ lookup %1…"},
   {"QRZ 查询失败：%1", "QRZ lookup failed: %1"},
+  {"QRZ.com XML 账号", "QRZ.com XML account"},
   {"关闭", "Close"},
   {"关闭 ✕", "Close ✕"},
   {"关闭工作台窗口", "Close the workbench window"},

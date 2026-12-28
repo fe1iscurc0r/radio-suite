@@ -269,6 +269,23 @@ void HamLogWorkbench::onSettings() {
     changed = true;
   }
   if (changed) refresh();
+
+  // QRZ XML 凭证写入口（此前只有读取，没 UI 就永远走不到内查）。
+  // 口径说明：内查是高频动作，凭证持久化在 ini（用户目录私有文件），
+  // 与 WSJT-X/N1MM 各家 logger 一致；#122 上传对话框"密码不落盘"是
+  // 一次性动作的口径——两者场景不同，不是矛盾。账号留空=不改动。
+  QSettings st = radio::ui::appSettings();
+  const QString user = QInputDialog::getText(
+      this, "QRZ.com XML 账号", "账号（留空跳过）", QLineEdit::Normal,
+      st.value(QStringLiteral("qrz_user")).toString());
+  if (!user.trimmed().isEmpty()) {
+    const QString pass = QInputDialog::getText(
+        this, "QRZ.com XML 账号", "密码", QLineEdit::Password,
+        st.value(QStringLiteral("qrz_pass")).toString());
+    st.setValue(QStringLiteral("qrz_user"), user.trimmed());
+    st.setValue(QStringLiteral("qrz_pass"), pass);
+    if (qrz_) { delete qrz_; qrz_ = nullptr; }  // 旧凭证的会话作废
+  }
 }
 
 void HamLogWorkbench::onQrzLookup() {
