@@ -9,14 +9,17 @@ if(NOT TARGET Qt6::Network)
 endif()
 add_library(radio_cluster STATIC
   dx_spot.cpp
-  cluster_client.cpp)
+  cluster_client.cpp
+  pota_client.cpp
+  band_map.cpp)
 
 add_library(radio::cluster ALIAS radio_cluster)
 
 target_compile_features(radio_cluster PUBLIC cxx_std_20)
 target_include_directories(radio_cluster PUBLIC
   "${CMAKE_SOURCE_DIR}/apps/desktop")
-target_link_libraries(radio_cluster PUBLIC Qt6::Network)
+# band_map 的波段名复用 core::bandFor（唯一权威），故依赖 radio::core。
+target_link_libraries(radio_cluster PUBLIC Qt6::Network radio::core)
 set_target_properties(radio_cluster PROPERTIES AUTOMOC ON)
 # 下游（app/main）判可用性统一走这个宏，不各自 find_package——同 RADIO_SUITE_HAVE_BUS 口径
 target_compile_definitions(radio_cluster PUBLIC RADIO_SUITE_HAVE_CLUSTER=1)

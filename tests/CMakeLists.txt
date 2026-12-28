@@ -105,7 +105,7 @@ catch_discover_tests(radio_session_tests)
 
 # DX Cluster 客户端 + 解析器（需 radio::cluster，其本身需 Qt6::Network）。
 if(TARGET radio::cluster)
-  add_executable(radio_cluster_tests test_cluster.cpp)
+  add_executable(radio_cluster_tests test_cluster.cpp test_bandmap.cpp)
   target_include_directories(radio_cluster_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_SOURCE_DIR}/apps/desktop")

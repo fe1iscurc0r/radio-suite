@@ -14,6 +14,9 @@
 #include "app/network_audio.h"
 #include "app/satellite_tracker.h"
 #include "app/touch_dialog.h"
+#ifdef RADIO_SUITE_HAVE_CLUSTER
+#include "app/cluster_panel.h"
+#endif
 #include "app/wsjtx_panel.h"  // eventFilter 里比较面板指针需要完整类型
 
 #include <QApplication>
@@ -250,6 +253,12 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
       wsjtx_big_btn_->setChecked(false);
     else if (watched == ft8_panel_ && ft8_big_btn_)
       ft8_big_btn_->setChecked(false);
+#ifdef RADIO_SUITE_HAVE_CLUSTER
+    else if (watched == cluster_panel_ && cluster_big_btn_) {
+      cluster_big_btn_->setChecked(false);
+      cluster_panel_->stop();  // 关窗不留后台轮询/telnet
+    }
+#endif
   }
     return QMainWindow::eventFilter(watched, event);
   }

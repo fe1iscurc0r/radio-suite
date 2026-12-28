@@ -88,6 +88,7 @@ endif()
 # DX Cluster 客户端在无 Qt6::Network 环境不生成；宏由 radio::cluster PUBLIC 带入。
 if(TARGET radio::cluster)
   target_link_libraries(radio-suite PRIVATE radio::cluster)
+  target_sources(radio-suite PRIVATE cluster_panel.cpp)
 endif()
 # 图标：有 Qt6::Svg 才开 RADIO_SUITE_HAVE_SVG（icons.h 里没这个宏就返回空 QIcon）
 if(TARGET Qt6::Svg)
