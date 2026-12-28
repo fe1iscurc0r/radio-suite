@@ -25,6 +25,9 @@
 #include "app/satellite_tracker.h"
 #include "app/scanner_workbench.h"
 #include "app/touch_dialog.h"
+#ifdef RADIO_SUITE_HAVE_CLUSTER
+#include "app/cluster_panel.h"
+#endif
 #include "app/voice_memory.h"
 #include "app/wsjtx_panel.h"
 #include "aprs/aprs.h"
@@ -419,6 +422,24 @@ void MainWindow::createPanels() {
   connect(kanban_panel_, &radio::app::KanbanPanel::statusMessage, this,
           [this](const QString& m, bool err) { flashStatus(m, err); });
 
+#ifdef RADIO_SUITE_HAVE_CLUSTER
+  cluster_panel_ = new radio::app::ClusterPanel(nullptr);
+  cluster_panel_->setWindowFlag(Qt::Window);
+  cluster_panel_->setWindowTitle("集群点报 — radio-suite");
+  cluster_panel_->resize(860, 640);
+  cluster_panel_->hide();
+  connect(cluster_panel_, &radio::app::ClusterPanel::statusMessage, this,
+          [this](const QString& m, bool err) { flashStatus(m, err); });
+  connect(cluster_panel_, &radio::app::ClusterPanel::spotActivated, this,
+          [this](quint64 hz, const QString& call, const QString& mode) {
+            QString text = QString(radio::app::I18n::t("点报调谐 %1")).arg(call);
+            if (session_.tuneTo(hz))
+              text += QStringLiteral(" · %1 MHz").arg(hz / 1e6, 0, 'f', 4);
+            if (!mode.isEmpty()) text += QStringLiteral(" · %1").arg(mode);
+            flashStatus(text, false);
+          });
+#endif
+
   // 手机没有系统窗口标题栏/关闭按钮：面板各插一条「标题 + 关闭 ✕」，
   // 尺寸铺满可用屏幕；隐藏（关闭或系统返回键）时把大按键复位，
   // 否则再点一下只是把"看不见的已开窗"关掉，表现为切不过去
@@ -427,6 +448,9 @@ void MainWindow::createPanels() {
       {wsjtx_panel_, "WSJT-X 接入"},
       {ft8_panel_, "FT8 本机解码"},
       {kanban_panel_, "看板"},
+#ifdef RADIO_SUITE_HAVE_CLUSTER
+      {cluster_panel_, "集群点报"},
+#endif
   };
   for (const auto& [panel, title] : kPanelTitles) {
     radio::app::touch::addCloseBar(panel, title);
@@ -697,6 +721,11 @@ std::vector<QPushButton*> MainWindow::buildBigButtons(QWidget* parent) {
   kanban_big_btn_ = makeBigButton(parent, "看板\nPSDR", QColor(0x2b, 0x5f, 0x77));
   kanban_big_btn_->setToolTip(
       "看板：PSDR 进度 + 备忘录（数据源：课表服务 :8787，没起会显示降级提示）");
+#ifdef RADIO_SUITE_HAVE_CLUSTER
+  cluster_big_btn_ = makeBigButton(parent, "集群\n点报", QColor(0x1a, 0x4f, 0x2e));
+  cluster_big_btn_->setToolTip(
+      "集群 band-map：DX Cluster telnet + POTA/RBN 点报，双击调谐");
+#endif
   auto* voice_big_btn_ = makeBigButton(parent, "VOICE\n录音", QColor(0x4a, 0x14, 0x8c));
   voice_big_btn_->setToolTip("Voice Memory：录音/列表/播放/门禁编排发射（原厂件）");
   auto* set_big_btn_ = makeBigButton(parent, "SET\n设置", QColor(0x37, 0x47, 0x4f));
@@ -777,7 +806,11 @@ std::vector<QPushButton*> MainWindow::buildBigButtons(QWidget* parent) {
   // 面板大按键切换显隐（独立顶层窗）
   // 三个面板互斥：手机上一屏放不下两扇独立窗，开一个就收掉另外两个
   const auto close_others = [this](QPushButton* keep) {
-    for (auto* b : {aprs_big_btn_, wsjtx_big_btn_, ft8_big_btn_, kanban_big_btn_})
+    for (auto* b : {aprs_big_btn_, wsjtx_big_btn_, ft8_big_btn_, kanban_big_btn_
+#ifdef RADIO_SUITE_HAVE_CLUSTER
+                  , cluster_big_btn_
+#endif
+                  })
       if (b && b != keep && b->isChecked()) b->setChecked(false);
   };
   aprs_big_btn_->setCheckable(true);
@@ -825,6 +858,20 @@ std::vector<QPushButton*> MainWindow::buildBigButtons(QWidget* parent) {
       kanban_panel_->refresh();
     }
   });
+#ifdef RADIO_SUITE_HAVE_CLUSTER
+  cluster_big_btn_->setCheckable(true);
+  connect(cluster_big_btn_, &QPushButton::toggled, this, [this, close_others](bool on) {
+    if (on) close_others(cluster_big_btn_);
+    cluster_panel_->setVisible(on);
+    if (on) {
+      cluster_panel_->raise();
+      cluster_panel_->activateWindow();
+      cluster_panel_->start();
+    } else {
+      cluster_panel_->stop();
+    }
+  });
+#endif
   // sat_big_btn_ 此前只创建+接线、没进本列表：于是它作为 parent 的子 widget
   // 落在 (0,0)（makeBigButton 设了 minimumSize 130x64，所以有实际尺寸），
   // 在真机上直接盖住面板网格第 1 列的两个入口——Android 横屏截图实测到。
@@ -844,6 +891,9 @@ std::vector<QPushButton*> MainWindow::buildBigButtons(QWidget* parent) {
                                 check_big_btn_};
 #ifdef RADIO_SUITE_HAVE_SIDECAR_WS
   out.push_back(engine_big_btn_);  // 无 qtwebsockets 的套件里没有这个入口
+#endif
+#ifdef RADIO_SUITE_HAVE_CLUSTER
+  out.push_back(cluster_big_btn_);  // 集群 band-map（无 Network 套件没入口）
 #endif
   // 这里**故意不给大按键挂图标**（图标集在 app/icons.h，已接好且两端可用）：
   // 桌面右侧列宽只有 130~150px，加 20px 图标后"信号工作台"被折成三行

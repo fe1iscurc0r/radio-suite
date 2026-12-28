@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QDebug>
+#include <QSettings>
 #include <memory>
 
 #include "app/MainWindow.h"
@@ -19,6 +20,11 @@
 #include <QSettings>
 #include "logbook/n1mm_udp.h"
 #include "ui_common/app_settings.h"
+#ifdef RADIO_SUITE_HAVE_CLUSTER
+#include <QDateTime>
+#include "cluster/cluster_client.h"
+#include "cluster/pota_client.h"
+#include "cluster/band_map.h"
 #endif
 #include "bus/rigctld_server.h"
 #endif
@@ -147,6 +153,30 @@ int main(int argc, char* argv[]) {
           qWarning() << "N1MM 监听失败:" << nerr;
       }
     }
+#ifdef RADIO_SUITE_HAVE_CLUSTER
+    // DX Cluster：设置里有 cluster_host 才连（离线/CI 不触网）；
+    // spot 环形缓冲经 /api/spots 出总线（band-map 的输入面）。
+    // cluster/pota 必须活到 app.exec()（provider lambda 按引用捕获）。
+    radio::cluster::ClusterClient cluster;
+    radio::cluster::PotaClient pota;
+    {
+      QSettings st = radio::ui::appSettings();
+      const QString chost = st.value("cluster_host").toString();
+      if (!chost.isEmpty()) {
+        const quint16 cport =
+            static_cast<quint16>(st.value("cluster_port", 7300).toUInt());
+        cluster.start(chost, cport ? cport : 7300,
+                      st.value("cluster_call").toString());
+        qInfo() << "DX Cluster 连接中:" << chost << cport;
+      }
+      // POTA/RBN 公开 JSON：配了集群或显式 pota=1 才轮询（默认不触网）
+      if (st.value("pota_on").toBool() || !chost.isEmpty()) pota.start(60000);
+    }
+    bus.setSpotsProvider([&cluster, &pota] {
+      return radio::cluster::spotsToJson(
+          radio::cluster::mergeSpots({cluster.spots(), pota.spots()}),
+          QDateTime::currentMSecsSinceEpoch());
+    });
 #endif
     qInfo() << "headless 总线模式运行中，Ctrl+C 退出";
     return app.exec();

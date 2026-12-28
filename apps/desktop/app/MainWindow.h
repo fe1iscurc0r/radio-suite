@@ -39,6 +39,7 @@ namespace radio::app {
 class AprsPanel;
 class Ft8Panel;
 class KanbanPanel;
+class ClusterPanel;
 class WsjtxPanel;
 class CwKeyerDialog;
 class SetModeDialog;
@@ -148,6 +149,7 @@ class MainWindow : public QMainWindow, public std::enable_shared_from_this<MainW
   QPushButton* wsjtx_big_btn_ = nullptr;  // WSJT-X UDP 接入
   QPushButton* ft8_big_btn_ = nullptr;    // FT8 本机解码（不经 WSJT-X）
   QPushButton* kanban_big_btn_ = nullptr; // 看板（PSDR 进度 + 备忘录，课表 8787）
+  QPushButton* cluster_big_btn_ = nullptr;  // 集群 band-map（DX Cluster + POTA）
   QPushButton* sstv_big_btn_ = nullptr;
   QPushButton* rit_btn_ = nullptr;      // RIT / ΔTX / Split（原厂件，回读驱动）
   QPushButton* dtx_btn_ = nullptr;
@@ -202,6 +204,7 @@ class MainWindow : public QMainWindow, public std::enable_shared_from_this<MainW
   radio::app::WsjtxPanel* wsjtx_panel_ = nullptr;
   radio::app::Ft8Panel* ft8_panel_ = nullptr;
   radio::app::KanbanPanel* kanban_panel_ = nullptr;
+  radio::app::ClusterPanel* cluster_panel_ = nullptr;  // 集群/POTA band-map
   // FT8 整槽发射的出口（与 SSTV 一键发射同路：PTT 门禁 + 本机声卡直出）
   std::unique_ptr<radio::audio::AudioOut> ft8_tx_audio_;
   // FT8「本机麦克风」音源的采集口（网络音频在跑时它的 mic_ 占着同一个设备）
@@ -225,6 +228,7 @@ class MainWindow : public QMainWindow, public std::enable_shared_from_this<MainW
   radio::dsp::WaterfallProcessor wf_proc_{static_cast<size_t>(WaterfallWidget::kTexW)};
   std::vector<float> samples_;
   std::vector<float> col_db_;
+  std::vector<float> col_line_;  // 谱线专用：块均值降采样（噪声底更平滑）
   std::vector<float> col_peak_;  // 峰值保持列（与 col_db_ 同步降采样）
   std::vector<uint8_t> row_bytes_;
 

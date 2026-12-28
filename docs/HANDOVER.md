@@ -361,7 +361,34 @@ include 双根：`apps/desktop` + `libs/dsp`（`core/xxx.h`、`dsp/xxx.h` 前缀
     - **MCP 那半已落地**（2026-11-15）：#50 M0/M1 骨架 + 只读三工具、#51 M2 总线写出口
       修复 + 两击 PTT 门禁回归 + Python 写工具、#55 总线 `/api/state` 补链路活性字段。
       **手机 UI 那半仍未动布局**（要真机看一帧）；但「瀑布图即调谐 + 单屏操作台」
-      的桌面侧前置已随 #58 落地，不再卡 PR 栈。
+       的桌面侧前置已随 #58 落地，不再卡 PR 栈。
+
+### 硬差距补齐（2026-12-27，对标主流 logger）
+
+> 口径：只做能拉平与 N1MM/DXLab/Log4OM/Carrier Wave 差距的功能件，不做宣传/文档。
+> 摸代码纠正了早期判断——ADIF 导出与 LoTW 上传（TQSL 签名→HTTP）**本就存在**，
+> 真缺口是下面这些，逐个补：
+
+1. **ADIF 缺 BAND（bug 级）** — `toAdif()`/bus `/api/qso.adif` 此前只写 FREQ；
+   LoTW/award 按 band 匹配，缺 BAND 在 ARRL 侧拒配。波段名**唯一权威**收敛到
+   `radio::core::bandFor`（与 TX 门禁同表；扩表=动白名单，禁止）。bus 侧字段长度
+   同时从 UTF-16 `length()` 改为 UTF-8 字节（非 ASCII 才暴露）。PR **#122**（含下述在线上传）。
+2. **在线上传只有 LoTW → 补 QRZ Logbook / Club Log / eQSL** — 新
+   `apps/desktop/logbook/qsl_upload.*`：三家纯 HTTPS 表单，响应解析做成纯函数
+   （`parseReply`）无网络单测；工作台「在线上传」按钮；账号可记住（settings
+   `<service>_user` 明文），**密码不持久化**。i18n 目录 +13 条。PR **#122**。
+3. **实时 spot 输入面（DX Cluster → 总线）** — 新 `apps/desktop/cluster/`：
+   `dx_spot`（DX spec 点报纯解析器，kHz/MHz 归一 + wanted 角标 + hhmmZ + 模式抽取，
+   非点报行丢弃）、`ClusterClient`（telnet 7300、登录横幅双策略、指数退避重连、
+   环形 200 条）；bus 新增 `GET /api/spots`（`setSpotsProvider` 注入解耦，不新增依赖）；
+   headless 按 `cluster_host` 才连（离线/CI 不触网）。测试用本地 QTcpServer 假集群，
+   零外网。PR **#123**。**band-map 面板 + POTA/RBN 源后置**（复用 DxSpot/总线格式）。
+4. **待办（未开工）** — 硬差距③ 输入体验（QRZ 内嵌查询/呼号补全/DXCC 计数）；
+   硬差距④ N1MM UDP 广播日志互操作（代替自建竞赛模块）。
+- 验证：本地全量 ctest 391/391（cluster +10、bus spots +1、logbook band 用例并入 #122 计数）。
+- 跨平台坑记：`QStringLiteral` 是**单参宏**，把 `CaseInsensitiveOption` 误作第二参
+  MSVC 放行、GCC/CI ubuntu 直接红（已在 #122 修）；macOS runner 本轮多次排队被
+  cancelled，非代码问题（跑起来的 job 全绿）。
 
 ### 硬差距补齐（2026-12-27，对标主流 logger，全部按官方规格实现）
 

@@ -8,6 +8,8 @@ if(Qt6Sql_FOUND)
     hamlog_workbench.cpp
     qso_edit_dialog.cpp
     lotw_upload_dialog.cpp
+    qsl_upload.cpp
+    qrz_lookup.cpp
     n1mm_udp.cpp)
   add_library(radio::logbook ALIAS radio_logbook)
   set_target_properties(radio_logbook PROPERTIES AUTOMOC ON)  # HamLogWorkbench 带 Q_OBJECT

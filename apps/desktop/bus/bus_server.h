@@ -12,6 +12,7 @@
 #include <QObject>
 #include <QTimer>
 #include <QJsonArray>
+#include <functional>
 #include <vector>
 
 #include "session/session.h"
@@ -35,6 +36,12 @@ class BusServer : public QObject {
   uint64_t spectrumSeq() const { return analyzer_.frameSeq(); }
   uint16_t port() const { return bound_port_; }
 
+  // DX Cluster spot 提供方（由 main 注入，解耦 bus 与 cluster 模块）。
+  // 未设置时 /api/spots 返回空数组。返回最新在前的 QJsonArray。
+  void setSpotsProvider(std::function<QJsonArray()> provider) {
+    spots_provider_ = std::move(provider);
+  }
+
  private:
   bool authorized(const QHttpServerRequest& req) const;
   QString stateJson() const;
@@ -56,6 +63,8 @@ class BusServer : public QObject {
   // PWA 薄片：QSO 内存队列（POST /api/qso 入队，/api/qso.adif 导出）
   QJsonArray qso_log_;
   QString web_root_;
+
+  std::function<QJsonArray()> spots_provider_;  // DX Cluster（见 setSpotsProvider）
 
   // SSE 频谱推送（273"M5 全量再上 SSE"提前落地）：
   // 每客户端持 move 来的 Responder；spec_timer_ 用 writeChunk 广播。

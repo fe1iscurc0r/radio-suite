@@ -46,7 +46,7 @@ class ScannerWorkbench : public QDialog {
   void setLive(bool on);
   // 文件与实时共用同一条分析路径：喂一段 cf32 + 其采样率/中心频率即可
   void runScan(const std::vector<std::complex<float>>& samples, double sample_rate,
-               uint64_t center_hz);
+               uint64_t center_hz, bool live = false);
   // 实时扫描后的跳频决策（自动跳频关闭或无源时什么都不做）
   void applyHop(uint64_t current_center_hz);
 
@@ -65,6 +65,7 @@ class ScannerWorkbench : public QDialog {
   std::unique_ptr<IqLiveFeed> feed_;
   ScanHopPolicy hop_;
   std::vector<radio::dsp::ScanResult> last_results_;  // 本轮判定依据，供跳频复用
+  radio::dsp::ChannelOccupancy occupancy_;            // 实时去毛刺（跨帧累积）
   AprsMapWidget* map_ = nullptr;  // 主窗 APRS 地图（可空：无地图则不标注）
   QPushButton* mark_button_ = nullptr;
 };

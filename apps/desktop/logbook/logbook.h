@@ -56,6 +56,8 @@ class HamLogDb {
   // 模糊搜索（对齐原版 HamLog AutoDeal.search：Callsign/QTH/Device/Remarks
   // 四字段 %kw%；空串=全部，按日期时间倒序）
   std::vector<Qso> search(const QString& keyword, int limit = 500) const;
+  // 去重呼号（新→旧），补全与 DXCC 计数的数据源。
+  QStringList distinctCallsigns(int limit = 5000) const;
   std::optional<Qso> getById(int64_t id) const;
   bool update(const Qso& q);       // 按 id 全字段更新
   bool remove(int64_t id);
@@ -73,5 +75,9 @@ class HamLogDb {
 // ADIF 3.x 导出（子集）。设计移植自 scratchpad tools/adif.py（AGPL-3.0，
 // 修改：C++ 重写、字段按 radio-suite 需要裁剪），字段格式为 ADIF 开放标准。
 QString toAdif(const std::vector<Qso>& qsos, const QString& my_call);
+
+// 频率(MHz)→ADIF 官方波段名（160m…1.25cm，含 WARC）。非火腿波段返回空
+// ——LoTW 按 band 匹配记录，缺 BAND 的导出会在 ARRL 侧拒配，故导出必须带上。
+QString bandForFreq(double freq_mhz);
 
 }  // namespace radio::logbook

@@ -12,6 +12,9 @@
 #include <QTcpServer>
 #include <QUrlQuery>
 
+#include "core/bands.h"
+#include <cmath>
+
 namespace radio::bus {
 
 // 极简订阅演示页：浏览器打开即验证总线活着（lumo/scratchpad 侧同理起订）
@@ -181,6 +184,15 @@ bool BusServer::start(const Config& cfg, QString* error) {
     return QHttpServerResponse(QByteArrayLiteral("application/json"),
                                spectrumJson());
   });
+  // ---- DX Cluster 实时 spot（硬差距②：主流 logger 的 band-map 输入面）----
+  // provider 由 main 注入（解耦 bus↔cluster）；未接入返回空数组。
+  http_.route("/api/spots", [this](const QHttpServerRequest& req) {
+    if (!authorized(req))
+      return QHttpServerResponse(QHttpServerResponder::StatusCode::Unauthorized);
+    const QJsonArray arr = spots_provider_ ? spots_provider_() : QJsonArray{};
+    return QHttpServerResponse(QByteArrayLiteral("application/json"),
+                               QJsonDocument(arr).toJson(QJsonDocument::Compact));
+  });
   // ---- PWA 控制出口（273 阶段二薄片：PTT/调谐，走 session 唯一出口）----
   http_.route("/api/control", QHttpServerRequest::Method::Post,
               [this](const QHttpServerRequest& req) {
@@ -252,16 +264,31 @@ bool BusServer::start(const Config& cfg, QString* error) {
       return QHttpServerResponse(QHttpServerResponder::StatusCode::Unauthorized);
     QString out = QStringLiteral(
         "ADIF 导出（PWA 薄片，273 阶段二验收）\n");
+    // ADIF 字段长度按 UTF-8 字节计（非 UTF-16 length()），并补 BAND——
+    // LoTW/award 按波段匹配，缺 BAND 的记录在 ARRL 侧拒配。波段名唯一
+    // 权威 = radio::core::bandFor（与 TX 门禁同表，不给非火腿段编别名）。
+    const auto field = [&out](const char* name, const QString& value) {
+      if (value.isEmpty()) return;
+      out += QString("<%1:%2>%3 ").arg(name).arg(value.toUtf8().size()).arg(value);
+    };
     for (const QJsonValue& v : qso_log_) {
       const QJsonObject q = v.toObject();
       const auto f = [&q](const char* k) { return q.value(k).toString(); };
-      out += QString("<CALL:%1>%2 ").arg(f("callsign").length()).arg(f("callsign"));
-      if (!f("freq_mhz").isEmpty())
-        out += QString("<FREQ:%1>%2 ").arg(f("freq_mhz").length()).arg(f("freq_mhz"));
-      if (!f("mode").isEmpty())
-        out += QString("<MODE:%1>%2 ").arg(f("mode").length()).arg(f("mode"));
-      if (!f("rst_sent").isEmpty())
-        out += QString("<RST_SENT:%1>%2 ").arg(f("rst_sent").length()).arg(f("rst_sent"));
+      field("CALL", f("callsign"));
+      field("STATION_CALLSIGN", f("station_callsign"));
+      const double mhz = f("freq_mhz").toDouble();
+      if (mhz > 0) {
+        field("FREQ", f("freq_mhz"));
+        const auto band =
+            radio::core::bandFor(static_cast<uint64_t>(std::llround(mhz * 1e6)));
+        if (band) field("BAND", QString::fromLatin1(band->name));
+      }
+      field("QSO_DATE", f("qso_date"));
+      field("TIME_ON", f("time_on"));
+      field("MODE", f("mode"));
+      field("RST_SENT", f("rst_sent"));
+      field("RST_RCVD", f("rst_rcvd"));
+      field("GRIDSQUARE", f("gridsquare"));
       out += "<EOR>\n";
     }
     return QHttpServerResponse(QByteArrayLiteral("text/plain"), out.toUtf8());
