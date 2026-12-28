@@ -242,7 +242,7 @@ endif()
 if(TARGET radio::logbook)
   find_package(Qt6 REQUIRED COMPONENTS Sql)
   # 同上：qt_test_app.h 堆分配 app（#106 对症修复）
-  add_executable(radio_logbook_tests test_logbook.cpp)
+  add_executable(radio_logbook_tests test_logbook.cpp test_qsl_upload.cpp)
   target_include_directories(radio_logbook_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_SOURCE_DIR}/apps/desktop")

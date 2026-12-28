@@ -98,5 +98,34 @@ TEST_CASE("logbook ADIF field lengths count UTF-8 bytes", "[logbook][adif]") {
   CHECK(adif.contains("<CALL:7>BG1TEST"));
   CHECK(adif.contains(QString::fromUtf8("<QTH:6>北京")));
   CHECK(adif.contains("<STATION_CALLSIGN:7>BG1HOME"));
+  // LoTW/award 匹配按 band：14.270 MHz 必须导出 20m
+  CHECK(adif.contains("<BAND:3>20m"));
   CHECK(adif.contains("<EOR>"));
+}
+
+TEST_CASE("bandForFreq maps ADIF official bands incl. WARC and edges",
+          "[logbook][adif]") {
+  using radio::logbook::bandForFreq;
+  CHECK(bandForFreq(1.8) == "160m");
+  CHECK(bandForFreq(1.9) == "160m");
+  CHECK(bandForFreq(2.0) == "160m");
+  CHECK(bandForFreq(2.1) == "");  // 非火腿段
+  CHECK(bandForFreq(3.5) == "80m");
+  CHECK(bandForFreq(7.025) == "40m");
+  CHECK(bandForFreq(10.135) == "30m");  // WARC
+  CHECK(bandForFreq(14.270) == "20m");
+  CHECK(bandForFreq(14.35) == "20m");
+  CHECK(bandForFreq(14.36) == "");
+  CHECK(bandForFreq(18.1) == "17m");
+  CHECK(bandForFreq(21.45) == "15m");
+  CHECK(bandForFreq(24.95) == "12m");
+  CHECK(bandForFreq(28.5) == "10m");
+  CHECK(bandForFreq(50.3) == "6m");
+  CHECK(bandForFreq(145.5) == "2m");
+  CHECK(bandForFreq(433.0) == "70cm");
+  CHECK(bandForFreq(1296.0) == "23cm");
+  // core 权威表止于 23cm：更高频段（13cm…）刻意不导出别名，宁缺毋错。
+  CHECK(bandForFreq(2320.0) == "");
+  CHECK(bandForFreq(0.0) == "");
+  CHECK(bandForFreq(-1.0) == "");
 }

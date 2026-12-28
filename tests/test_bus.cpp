@@ -581,6 +581,7 @@ TEST_CASE("qso log requires a callsign and exports ADIF records", "[bus][qso]") 
   REQUIRE(adif.status == 200);
   CHECK(adif.body.contains("<CALL:6>BG1ABC"));
   CHECK(adif.body.contains("<FREQ:6>14.270"));
+  CHECK(adif.body.contains("<BAND:3>20m"));  // LoTW 按 band 匹配，导出必须带
   CHECK(adif.body.contains("<MODE:3>USB"));
   CHECK(adif.body.contains("<RST_SENT:2>59"));
   CHECK(adif.body.contains("<CALL:6>BH2XYZ"));

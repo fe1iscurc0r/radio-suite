@@ -2,6 +2,7 @@
 // HamLog 工作台 v2 实现——功能面对齐原版 R1.0.0（对照表见 hamlog_workbench.h）
 #include "app/i18n.h"
 #include "logbook/hamlog_workbench.h"
+#include "logbook/qsl_upload.h"
 
 #include "ui_common/theme.h"
 
@@ -62,6 +63,13 @@ HamLogWorkbench::HamLogWorkbench(QWidget* parent) : QWidget(parent) {
     dlg.exec();
   });
   head->addWidget(lotw);
+  auto* qsl = new QPushButton(radio::app::I18n::t("在线上传"), this);
+  qsl->setToolTip(radio::app::I18n::t("QRZ Logbook / Club Log / eQSL 纯 HTTPS 上传"));
+  connect(qsl, &QPushButton::clicked, this, [this] {
+    QslUploadDialog dlg(db_, this);
+    dlg.exec();
+  });
+  head->addWidget(qsl);
   auto* close = new QPushButton("关闭", this);
   close->setToolTip("关闭工作台窗口");
   connect(close, &QPushButton::clicked, this, &QWidget::close);
