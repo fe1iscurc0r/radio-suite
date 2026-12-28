@@ -13,7 +13,8 @@ std::vector<ScanResult> scanIqChannels(std::span<const std::complex<float>> samp
                                        double sample_rate_hz,
                                        uint64_t center_frequency_hz,
                                        std::span<const ScanChannel> channels,
-                                       double threshold_db) {
+                                       double threshold_db,
+                                       const ScanEvidenceParams* stripe) {
   std::vector<ScanResult> results;
   results.reserve(channels.size());
   if (samples.empty() || !(sample_rate_hz > 0.0)) {
@@ -55,6 +56,10 @@ std::vector<ScanResult> scanIqChannels(std::span<const std::complex<float>> samp
     double sum = 0.0;
     double peak = -1.0;
     size_t count = 0;
+    // STRIPE：子带证据统计——越阈 bin 数 + 最长连续越阈 run。
+    int bins_over = 0, run = 0, max_run = 0;
+    const double stripe_lin =
+        stripe ? std::pow(10.0, stripe->bin_snr_db / 10.0) * noise : 0.0;
     for (size_t i = 0; i < db.size(); ++i) {
       if (hz[i] < low || hz[i] > high) continue;
       sum += power[i];
@@ -62,6 +67,15 @@ std::vector<ScanResult> scanIqChannels(std::span<const std::complex<float>> samp
       if (power[i] > peak) {
         peak = power[i];
         result.peak_offset_hz = hz[i];
+      }
+      if (stripe) {
+        if (power[i] >= stripe_lin) {
+          ++bins_over;
+          run = run + 1;
+          max_run = std::max(max_run, run);
+        } else {
+          run = 0;
+        }
       }
     }
     if (count == 0) {
@@ -72,10 +86,35 @@ std::vector<ScanResult> scanIqChannels(std::span<const std::complex<float>> samp
     result.power_db = 10.0 * std::log10(std::max(average, 1e-20));
     result.snr_db = 10.0 * std::log10(std::max(average, 1e-20) /
                                      static_cast<double>(noise));
-    result.detected = result.snr_db >= threshold_db;
+    result.bins_over = bins_over;
+    result.peak_snr_db =
+        10.0 * std::log10(std::max(static_cast<double>(peak), 1e-20) /
+                          static_cast<double>(noise));
+    if (stripe) {
+      // 子带判据：存在足够长的连续越阈 run（窄带脉冲/单 bin 毛刺被否掉）。
+      result.detected = max_run >= stripe->min_run;
+    } else {
+      result.detected = result.snr_db >= threshold_db;
+    }
     results.push_back(result);
   }
   return results;
+}
+
+bool ChannelOccupancy::update(size_t ch, bool evidence) {
+  if (ch >= states_.size()) states_.resize(ch + 1);
+  State& s = states_[ch];
+  if (evidence) {
+    ++s.run_evidence;
+    s.run_quiet = 0;
+    if (!s.occupied && s.run_evidence >= params_.arm_frames) s.occupied = true;
+  } else {
+    ++s.run_quiet;
+    s.run_evidence = 0;
+    if (s.occupied && s.run_quiet >= params_.release_quiet_frames)
+      s.occupied = false;
+  }
+  return s.occupied;
 }
 
 }  // namespace radio::dsp
