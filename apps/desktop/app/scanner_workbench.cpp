@@ -235,7 +235,7 @@ void ScannerWorkbench::setLive(bool on) {
     connect(feed_.get(), &IqLiveFeed::windowReady, this, [this] {
       if (feed_->window().empty()) return;
       const uint64_t center = feed_->centerFrequency();
-      runScan(feed_->window(), feed_->sampleRate(), center);
+      runScan(feed_->window(), feed_->sampleRate(), center, /*live=*/true);
       applyHop(center);
     });
   }
@@ -312,10 +312,19 @@ void ScannerWorkbench::scan() {
 
 // 文件与实时共用的分析+填表：唯一区别是样本从哪儿来
 void ScannerWorkbench::runScan(const std::vector<std::complex<float>>& samples,
-                               double sample_rate, uint64_t center_hz) {
+                               double sample_rate, uint64_t center_hz,
+                               bool live) {
   const auto channels = parseScanChannels(channels_->toPlainText());
   if (channels.empty() || samples.empty() || sample_rate <= 0.0) return;
-  const auto found = radio::dsp::scanIqChannels(samples, sample_rate, center_hz, channels);
+  // STRIPE 式子带证据（连续 run 才判占用，窄带脉冲不误判）；实时连扫再叠
+  // 时域累积去毛刺（arm 2 帧 / release 5 帧静默），文件单帧只做子带判据。
+  static const radio::dsp::ScanEvidenceParams kStripe{};
+  auto found = radio::dsp::scanIqChannels(samples, sample_rate, center_hz,
+                                          channels, 6.0, &kStripe);
+  if (live) {
+    for (size_t i = 0; i < found.size(); ++i)
+      found[i].detected = occupancy_.update(i, found[i].detected);
+  }
   last_results_ = found;  // 跳频决策复用同一份结果，不重算第二遍
   results_->setRowCount(static_cast<int>(found.size()));
   for (size_t i = 0; i < found.size(); ++i) {
