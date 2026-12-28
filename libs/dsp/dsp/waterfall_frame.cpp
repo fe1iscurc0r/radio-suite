@@ -23,7 +23,7 @@ void WaterfallProcessor::process(const float* power_db, size_t bins, uint8_t* ou
   if (bins != ema_.size()) throw std::invalid_argument("bins changed since ctor");
 
   const float span = db_ceil - db_floor;
-  const float inv_span = span > 0.0f ? 255.0f / span : 0.0f;
+  const float inv_span = span > 0.0f ? 1.0f / span : 0.0f;  // 归一到 0..1
 
   if (!primed_) {
     // 首帧直接初始化三条轨迹，避免从 -200 缓慢爬升
@@ -46,8 +46,32 @@ void WaterfallProcessor::process(const float* power_db, size_t bins, uint8_t* ou
       floor_[i] += noise_floor_alpha * 0.05f * (x - floor_[i]);
 
     float v = (ema_[i] - db_floor) * inv_span;
-    v = std::clamp(v, 0.0f, 255.0f);
-    out_row[i] = static_cast<uint8_t>(v);
+    v = std::clamp(v, 0.0f, 1.0f);
+    if (gamma != 1.0f && v > 0.0f)
+      v = std::pow(v, gamma);  // <1 提亮低段（弱信号可读）
+    out_row[i] = static_cast<uint8_t>(v * 255.0f + 0.5f);
+  }
+}
+
+void downsampleDb(const float* db, size_t bins, size_t cols, float* out,
+                  bool average) {
+  if (!db || !out || bins == 0 || cols == 0) return;
+  for (size_t c = 0; c < cols; ++c) {
+    const size_t b0 = c * bins / cols;
+    const size_t b1 = std::max(b0 + 1, std::min(bins, (c + 1) * bins / cols));
+    if (average) {
+      // 线性功率域求均值再回 dB：db 视作功率 dB（10log10）。
+      double acc = 0.0;
+      for (size_t b = b0; b < b1; ++b)
+        acc += std::pow(10.0, static_cast<double>(db[b]) / 10.0);
+      const double mean = acc / static_cast<double>(b1 - b0);
+      out[c] = mean > 0.0 ? static_cast<float>(10.0 * std::log10(mean))
+                          : db[b0];
+    } else {
+      float v = db[b0];
+      for (size_t b = b0 + 1; b < b1; ++b) v = std::max(v, db[b]);
+      out[c] = v;
+    }
   }
 }
 

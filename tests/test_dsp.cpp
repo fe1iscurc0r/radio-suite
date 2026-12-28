@@ -90,6 +90,70 @@ TEST_CASE("dsp: waterfall EMA / peak-hold / row bytes", "[dsp]") {
   CHECK(wf.peakHoldDb()[7] < p0);
 }
 
+TEST_CASE("dsp: waterfall gamma lifts mids, keeps endpoints", "[dsp]") {
+  constexpr size_t B = 16;
+  WaterfallProcessor wf(B);
+  wf.db_floor = -120.0f;
+  wf.db_ceil = -20.0f;
+  wf.ema_alpha = 1.0f;  // 关掉时序平滑，测纯映射
+
+  std::vector<float> mid(B, -70.0f);  // 恰在量程中点 (t=0.5)
+  std::vector<uint8_t> lin(B), gam(B);
+  wf.gamma = 1.0f;
+  for (int i = 0; i < 3; ++i) wf.process(mid.data(), B, lin.data());
+  wf.gamma = 0.5f;  // 提亮低段
+  wf.reset();
+  for (int i = 0; i < 3; ++i) wf.process(mid.data(), B, gam.data());
+
+  CHECK(lin[0] == Approx(127.5).margin(2));       // 线性中点
+  CHECK(gam[0] > lin[0]);                          // gamma<1 更亮
+  CHECK(gam[0] == Approx(255.0f * std::sqrt(0.5)).margin(3));
+
+  // 端点不变得坏：底→0，顶→255（两种 gamma 一致）
+  std::vector<float> lo(B, -120.0f), hi(B, -20.0f);
+  wf.reset();
+  wf.process(lo.data(), B, gam.data());
+  CHECK(gam[0] == 0);
+  wf.reset();
+  wf.process(hi.data(), B, gam.data());
+  CHECK(gam[0] == Approx(255).margin(1));
+}
+
+TEST_CASE("dsp: downsampleDb max vs average", "[dsp]") {
+  // 4 bin → 2 列，每列 2 bin。
+  const float db[4] = {0.0f, -60.0f, -30.0f, -30.0f};
+  float mx[2], av[2];
+  radio::dsp::downsampleDb(db, 4, 2, mx, false);
+  radio::dsp::downsampleDb(db, 4, 2, av, true);
+  CHECK(mx[0] == Approx(0.0f));
+  CHECK(mx[1] == Approx(-30.0f));
+  // avg 列 0：功率域 (1 + 1e-6)/2 → ≈ -3.01 dB（远低于 max 的 0）
+  CHECK(av[0] == Approx(-3.01).margin(0.05));
+  // 均匀输入两路一致
+  const float flat2[4] = {-50.0f, -50.0f, -50.0f, -50.0f};
+  radio::dsp::downsampleDb(flat2, 4, 2, mx, false);
+  radio::dsp::downsampleDb(flat2, 4, 2, av, true);
+  CHECK(mx[0] == Approx(-50.0f));
+  CHECK(av[0] == Approx(-50.0f).margin(1e-4));
+}
+
+TEST_CASE("dsp: downsampleDb covers odd bins without overrun", "[dsp]") {
+  // 回归护栏：1025 bin → 1024 列（历史上越界读导致右半屏常量色块）。
+  std::vector<float> db(1025, -100.0f);
+  for (bool avg : {false, true}) {
+    std::vector<float> out(1024, 999.0f);
+    radio::dsp::downsampleDb(db.data(), db.size(), out.size(), out.data(), avg);
+    for (size_t i = 0; i < out.size(); ++i) {
+      REQUIRE(out[i] != 999.0f);         // 每列都被写（无空洞/越界留白）
+      CHECK(out[i] == Approx(-100.0f));  // 均匀输入 → 值保持
+    }
+  }
+  // cols > bins：允许（列可能共享 bin），仍全列有值
+  std::vector<float> wide(2048, 999.0f);
+  radio::dsp::downsampleDb(db.data(), db.size(), wide.size(), wide.data(), false);
+  CHECK(wide.back() == Approx(-100.0f));
+}
+
 TEST_CASE("dsp: synth silence is only bounded noise", "[dsp]") {
   constexpr size_t N = 512;
   SignalSynth synth(N, 48'000.0);

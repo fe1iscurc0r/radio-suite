@@ -114,17 +114,17 @@ void MainWindow::iqTick() {
   iq_frame_.erase(iq_frame_.begin(),
                   iq_frame_.begin() + static_cast<long>(iq_frame_.size() - kFftSize));
 
-  // 2048 bin（双边）→ 1024 显示列：按列区间取 max（保尖峰）
+  // 2048 bin（双边）→ 1024 显示列：瀑布行取 max（保尖峰），谱线取功率均值
+  // （噪声底更平滑）。两路分开，与音频谱同口径。
   const auto& db = iq_analyzer_->powerDb();
   const size_t bins = db.size();
-  for (size_t i = 0; i < col_db_.size(); ++i) {
-    const size_t b0 = i * bins / col_db_.size();
-    const size_t b1 = std::min(bins, (i + 1) * bins / col_db_.size());
-    float v = db[b0];
-    for (size_t b = b0 + 1; b < b1; ++b) v = std::max(v, db[b]);
-    col_db_[i] = v;
-  }
+  if (col_line_.size() != col_db_.size())
+    col_line_.assign(col_db_.size(), -120.0f);
+  radio::dsp::downsampleDb(db.data(), bins, col_db_.size(), col_db_.data(),
+                           /*average=*/false);  // 行：max
+  radio::dsp::downsampleDb(db.data(), bins, col_line_.size(), col_line_.data(),
+                           /*average=*/true);   // 谱线：avg
   wf_proc_.process(col_db_.data(), col_db_.size(), row_bytes_.data());
   waterfall_->pushRow(row_bytes_.data(), static_cast<int>(row_bytes_.size()));
-  waterfall_->pushSpectrum(col_db_.data(), static_cast<int>(col_db_.size()));
+  waterfall_->pushSpectrum(col_line_.data(), static_cast<int>(col_line_.size()));
 }
