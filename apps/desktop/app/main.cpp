@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QDebug>
+#include <QSettings>
 #include <memory>
 
 #include "app/MainWindow.h"
@@ -15,6 +16,10 @@
 #include "ui_common/font_proxy_settings.h"
 #ifdef RADIO_SUITE_HAVE_BUS
 #include "bus/bus_server.h"
+#ifdef RADIO_SUITE_HAVE_CLUSTER
+#include <QDateTime>
+#include "cluster/cluster_client.h"
+#endif
 #include "bus/rigctld_server.h"
 #endif
 
@@ -104,6 +109,26 @@ int main(int argc, char* argv[]) {
     radio::bus::RigctldServer::Config rcfg;
     QString rerr;
     if (!rigctld.start(rcfg, &rerr)) qWarning() << rerr;
+#ifdef RADIO_SUITE_HAVE_CLUSTER
+    // DX Cluster：设置里有 cluster_host 才连（离线/CI 不触网）；
+    // spot 环形缓冲经 /api/spots 出总线（band-map 的输入面）。
+    radio::cluster::ClusterClient cluster;
+    {
+      QSettings st = radio::ui::appSettings();
+      const QString chost = st.value("cluster_host").toString();
+      if (!chost.isEmpty()) {
+        const quint16 cport =
+            static_cast<quint16>(st.value("cluster_port", 7300).toUInt());
+        cluster.start(chost, cport ? cport : 7300,
+                      st.value("cluster_call").toString());
+        qInfo() << "DX Cluster 连接中:" << chost << cport;
+      }
+      bus.setSpotsProvider([&cluster] {
+        return radio::cluster::spotsToJson(
+            cluster.spots(), QDateTime::currentMSecsSinceEpoch());
+      });
+    }
+#endif
     qInfo() << "headless 总线模式运行中，Ctrl+C 退出";
     return app.exec();
 #else
