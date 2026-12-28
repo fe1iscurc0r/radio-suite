@@ -20,6 +20,7 @@
 #include <QSettings>
 #include "logbook/n1mm_udp.h"
 #include "ui_common/app_settings.h"
+#endif
 #ifdef RADIO_SUITE_HAVE_CLUSTER
 #include <QDateTime>
 #include "cluster/cluster_client.h"
@@ -153,6 +154,7 @@ int main(int argc, char* argv[]) {
           qWarning() << "N1MM 监听失败:" << nerr;
       }
     }
+#endif
 #ifdef RADIO_SUITE_HAVE_CLUSTER
     // DX Cluster：设置里有 cluster_host 才连（离线/CI 不触网）；
     // spot 环形缓冲经 /api/spots 出总线（band-map 的输入面）。
