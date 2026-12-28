@@ -10,6 +10,9 @@
 #include <QSqlQuery>
 
 #include "ui_common/app_settings.h"
+#include "core/bands.h"
+
+#include <cmath>
 
 namespace radio::logbook {
 
@@ -331,7 +334,16 @@ void adifField(QString* out, const char* name, const QString& value) {
   out->append(
       QString("<%1:%2>%3").arg(name).arg(value.toUtf8().size()).arg(value));
 }
+
 }  // namespace
+
+QString bandForFreq(double freq_mhz) {
+  // 波段名唯一权威 = radio::core::bandFor（与安全门禁用同一张表）。
+  // 不给非火腿段编造 ADIF 名：LoTW 只认火腿段，扩表等于动 TX 白名单。
+  const auto hz = static_cast<uint64_t>(std::llround(freq_mhz * 1e6));
+  const auto band = radio::core::bandFor(hz);
+  return band ? QString::fromLatin1(band->name) : QString();
+}
 
 QString toAdif(const std::vector<Qso>& qsos, const QString& my_call) {
   QString out;
@@ -339,8 +351,11 @@ QString toAdif(const std::vector<Qso>& qsos, const QString& my_call) {
   for (const Qso& q : qsos) {
     adifField(&out, "CALL", q.callsign);
     adifField(&out, "STATION_CALLSIGN", my_call);
-    if (q.freq_mhz > 0)
+    if (q.freq_mhz > 0) {
       adifField(&out, "FREQ", QString::number(q.freq_mhz, 'f', 6));
+      // LoTW 按 band 匹配：缺 BAND 的记录在 ARRL 侧拒配（award 同样按 band 计）
+      adifField(&out, "BAND", bandForFreq(q.freq_mhz));
+    }
     adifField(&out, "QSO_DATE", QString("%1%2%3")
                                   .arg(q.year, 4, 10, QChar('0'))
                                   .arg(q.month, 2, 10, QChar('0'))

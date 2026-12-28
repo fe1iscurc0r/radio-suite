@@ -64,3 +64,54 @@ TEST_CASE("iq scanner: repeated scan is deterministic", "[dsp][scanner]") {
   CHECK(a[0].snr_db == b[0].snr_db);
   CHECK(a[0].peak_offset_hz == b[0].peak_offset_hz);
 }
+
+TEST_CASE("iq scanner: stripe evidence needs contiguous over-threshold bins",
+          "[dsp][scanner][stripe]") {
+  // 4096 点 FFT、单音：能量集中在 ~2-3 个 bin 的主瓣里。
+  constexpr double fs = 2'400'000.0;
+  constexpr uint64_t center = 100'100'000;
+  std::vector<std::complex<float>> iq(4096);
+  for (size_t i = 0; i < iq.size(); ++i) {
+    const double t = static_cast<double>(i) / fs;
+    iq[i] = std::polar(0.6f, static_cast<float>(2.0 * kPi * 100'000.0 * t));
+  }
+  const std::vector<radio::dsp::ScanChannel> channels = {{"tone", 100'100'000, 25'000}};
+
+  radio::dsp::ScanEvidenceParams loose;  // min_run=1：峰值 bin 过阈即可
+  loose.bin_snr_db = 8.0;
+  loose.min_run = 1;
+  const auto hit = radio::dsp::scanIqChannels(iq, fs, center, channels, 6.0, &loose);
+  REQUIRE(hit.size() == 1);
+  CHECK(hit[0].detected);
+  CHECK(hit[0].bins_over >= 1);
+  CHECK(hit[0].peak_snr_db > 15.0);
+
+  radio::dsp::ScanEvidenceParams strict = loose;
+  strict.min_run = 16;  // 单音主瓣远达不到 16 连续 bin → 证据不成立
+  const auto miss = radio::dsp::scanIqChannels(iq, fs, center, channels, 6.0, &strict);
+  CHECK_FALSE(miss[0].detected);
+}
+
+TEST_CASE("ChannelOccupancy: arm/release debounce (STRIPE-style)",
+          "[dsp][scanner][stripe]") {
+  radio::dsp::ChannelOccupancy occ;  // 默认 arm=2 / release=5
+  // 交替证据（毛刺）：永远不应判占用
+  for (int i = 0; i < 12; ++i) occ.update(0, i % 2 == 0);
+  CHECK_FALSE(occ.occupied(0));
+  // 持续信号：arm_frames 帧内进入占用，并保持
+  CHECK_FALSE(occ.update(0, true));   // 第 1 帧证据（run=1 < 2）
+  CHECK(occ.update(0, true));         // 第 2 帧 → arm
+  CHECK(occ.update(0, true));         // 保持
+  // 短暂中断（<release）不掉线
+  CHECK(occ.update(0, false));
+  CHECK(occ.update(0, false));
+  CHECK(occ.occupied(0));
+  // 连续静默 >= release → 释放
+  for (int i = 0; i < 5; ++i) occ.update(0, false);
+  CHECK_FALSE(occ.occupied(0));
+  // 多信道独立
+  CHECK_FALSE(occ.update(3, true));
+  CHECK(occ.occupied(0) == false);
+  occ.update(3, true);
+  CHECK(occ.occupied(3));
+}

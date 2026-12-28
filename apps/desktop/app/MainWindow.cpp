@@ -79,11 +79,15 @@ MainWindow::MainWindow(std::shared_ptr<radio::core::ICivTransport> transport,
   samples_.assign(kFftSize, 0.0f);
   rx_ring_.assign(kFftSize, 0);
   col_db_.assign(static_cast<size_t>(WaterfallWidget::kTexW), -120.0f);
+  col_line_.assign(static_cast<size_t>(WaterfallWidget::kTexW), -120.0f);
   col_peak_.assign(static_cast<size_t>(WaterfallWidget::kTexW), -120.0f);
   row_bytes_.assign(static_cast<size_t>(WaterfallWidget::kTexW), 0);
   // 4 帧 Welch 平均 + 峰值保持（琥珀线，衰减 1.5 dB/帧 @30fps ≈ 45 dB/s）
   analyzer_.setAveragingFrames(4);
   analyzer_.setPeakHold(true, 1.5f);
+  // 瀑布亮度 gamma（对 rigplane web scope 的感知映射口径）：0.8 让贴近噪声底
+  // 的弱信号可辨，1.0=线性旧行为。
+  wf_proc_.gamma = 0.8f;
 
   // 50003 音频链：RX 播放 + PTT 门禁上行 + 真实频谱 tap
   network_audio_ = std::make_unique<radio::app::NetworkAudio>(&session_);
@@ -452,30 +456,26 @@ void MainWindow::onBenchTick() {
   }
   analyzer_.process(samples_.data(), samples_.size());
 
-  // 1025 bins → 1024 显示列：按列区间取最大（保尖峰）。
+  // bins → 显示列：瀑布行取 max（保尖峰，信号不能丢），谱线取线性功率均值
+  // （噪声底更平滑、读谱舒适）；两路分开（调研 2026-12-25 对 rigplane 口径）。
   // 注意 kFftSize=2048 只有 1025 个 bin——曾按 db[i*2] 取对，越界读 1KB，
   // 导致瀑布/谱线右半屏显示为常量色块。
   const auto& db = analyzer_.powerDb();
   const size_t bins = db.size();
-  // 峰值保持谱同样按列区间取 max 降采样（未开启时 peakDb() 为空，跳过）
+  radio::dsp::downsampleDb(db.data(), bins, col_db_.size(), col_db_.data(),
+                           /*average=*/false);  // 行：max
+  radio::dsp::downsampleDb(db.data(), bins, col_line_.size(), col_line_.data(),
+                           /*average=*/true);   // 谱线：avg
+  // 峰值保持线（琥珀）与行同做 max 降采样（未开启时 peakDb() 为空，跳过）
   const auto& pk = analyzer_.peakDb();
   const bool have_peak = pk.size() == bins;
-  for (size_t i = 0; i < col_db_.size(); ++i) {
-    const size_t b0 = i * bins / col_db_.size();
-    const size_t b1 = std::min(bins, (i + 1) * bins / col_db_.size());
-    float v = db[b0];
-    float p = have_peak ? pk[b0] : 0.0f;
-    for (size_t b = b0 + 1; b < b1; ++b) {
-      v = std::max(v, db[b]);
-      if (have_peak) p = std::max(p, pk[b]);
-    }
-    col_db_[i] = v;
-    if (have_peak) col_peak_[i] = p;
-  }
+  if (have_peak)
+    radio::dsp::downsampleDb(pk.data(), bins, col_peak_.size(),
+                             col_peak_.data(), /*average=*/false);
 
   wf_proc_.process(col_db_.data(), col_db_.size(), row_bytes_.data());
   waterfall_->pushRow(row_bytes_.data(), static_cast<int>(row_bytes_.size()));
-  waterfall_->pushSpectrum(col_db_.data(), static_cast<int>(col_db_.size()));
+  waterfall_->pushSpectrum(col_line_.data(), static_cast<int>(col_line_.size()));
   if (have_peak)
     waterfall_->pushPeak(col_peak_.data(), static_cast<int>(col_peak_.size()));
 }

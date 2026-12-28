@@ -76,4 +76,8 @@ class HamLogDb {
 // 修改：C++ 重写、字段按 radio-suite 需要裁剪），字段格式为 ADIF 开放标准。
 QString toAdif(const std::vector<Qso>& qsos, const QString& my_call);
 
+// 频率(MHz)→ADIF 官方波段名（160m…1.25cm，含 WARC）。非火腿波段返回空
+// ——LoTW 按 band 匹配记录，缺 BAND 的导出会在 ARRL 侧拒配，故导出必须带上。
+QString bandForFreq(double freq_mhz);
+
 }  // namespace radio::logbook
