@@ -59,7 +59,10 @@ class ChannelOccupancy {
     int arm_frames = 2;
     int release_quiet_frames = 5;
   };
-  explicit ChannelOccupancy(Params p = {}) : params_(p) {}
+  // 不用 `Params p = {}` 默认参（GCC 对 explicit+花括号默认参在类内
+  // 初始化列表处会报歧义），拆成两个构造更稳。
+  ChannelOccupancy() = default;
+  explicit ChannelOccupancy(Params p) : params_(p) {}
 
   // 喂入信道 ch 本帧的证据位，返回去毛刺后的占用态。
   bool update(size_t ch, bool evidence);
