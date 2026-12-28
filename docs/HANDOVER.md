@@ -390,6 +390,24 @@ include 双根：`apps/desktop` + `libs/dsp`（`core/xxx.h`、`dsp/xxx.h` 前缀
   MSVC 放行、GCC/CI ubuntu 直接红（已在 #122 修）；macOS runner 本轮多次排队被
   cancelled，非代码问题（跑起来的 job 全绿）。
 
+### 硬差距补齐（2026-12-27，对标主流 logger，全部按官方规格实现）
+
+> 摸代码纠正早期误判：ADIF 导出/LoTW 上传本已存在。真实缺口=下列五块，已逐个交付：
+
+| # | 缺口 | PR | 状态 |
+|---|------|----|------|
+| ①a | ADIF 缺 **BAND**（LoTW 按 band 匹配，缺则 ARRL 拒配）| #122 | 波段名收敛 `core::bandFor` 唯一权威；bus `/api/qso.adif` 同步补 + 字段长度改 UTF-8 字节 |
+| ①b | 上传通道只有 LoTW → 补 **QRZ Logbook/Club Log/eQSL** | #122 | 纯 HTTPS；响应解析纯函数化；密码不持久化；账号存 settings `<svc>_user` |
+| ② | 实时 spot 面为零 → **DX Cluster telnet → bus `/api/spots`** | #123 | 解析器/客户端/环形缓冲/headless `cluster_host` 开关 |
+| ②后 | **band-map 面板 + POTA/RBN 源** | #125 | `api.pota.app/spot/activator`（RBN 经 POTA 转源）；裸 UTC 钉死；`ClusterPanel` 独立窗双击→调谐；headless provider 合并双源（修 lambda 悬垂）；实测真机 51 条 |
+| ③ | 输入体验：**DXCC 判定 + QRZ 内查 + 呼号补全** | #124 | DXCC 表内嵌（ARRL 2026-01 经 k0swe/dxcc-json，340 实体+正则；多义不武断；`tools/gen_dxcc_table.py` 可刷新）；QRZ XML 会话缓存/失效重登；`distinctCallsigns` 补全 |
+| ④ | 竞赛：**N1MM+ UDP 广播互操作**（不造轮子）| #126 | contactinfo/replace/delete 拼接包解析（频率单位=**10Hz**，官方文档）；ReuseAddress 共享 12060；headless `n1mm_in` 落库去重；build↔parse 往返+loopback 实测 |
+
+- 依赖链：#125 堆在 #123 上（合并 #123 后 diff 自动收窄）；#122/#124/#126 各自独立从 main 出。合并顺序建议 **122 → 123 → 124 → 125 → 126**（后四个互不重叠；#126 的 HANDOVER 小节是全景版，若先于此文档合并出现重复段落，保留超集即可）。
+- 各分支本地全量 ctest：#122 392、#123 391+10、#124 392、#125 396、#126 386（分支基线不同）。i18n 门全 0 缺失。
+- 坑记（新）：`QStringLiteral` 单参宏（MSVC 宽容/GCC 红，#122 已修）；`QUrl url(QLatin1String(x))` most-vexing-parse → 用花括号；POTA `spotTime` 裸串按本地时区解析的陷阱 → 显式 UTC；macOS runner 排队 cancel 属平台噪音。
+- 未做（有意）：RBN 直连（无公开稳定 API，走 POTA 转源）；竞赛模块本体（立场=互操作）；QRZ 照片渲染（v1 文本面）。
+
 ## 6. 构建与验证（本机环境）
 
 ```bash
