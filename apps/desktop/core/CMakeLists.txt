@@ -7,6 +7,7 @@ set(RADIO_CORE_SRC
   civ.cpp
   memory_record.cpp
   bands.cpp
+  dxcc.cpp
   safety.cpp
   state.cpp
   rsba1_proto.cpp

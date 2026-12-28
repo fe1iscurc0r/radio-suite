@@ -213,6 +213,22 @@ std::vector<Qso> HamLogDb::search(const QString& keyword, int limit) const {
   return out;
 }
 
+QStringList HamLogDb::distinctCallsigns(int limit) const {
+  QStringList out;
+  if (!open()) return out;
+  QSqlQuery q(QSqlDatabase::database("radio_logbook"));
+  // 去重 + 最近活跃排序（MAX(id) 近似"最近录入"），给补全/DXCC 计数用。
+  q.prepare("SELECT Callsign FROM log WHERE Callsign IS NOT NULL AND Callsign<>''"
+            " GROUP BY Callsign ORDER BY MAX(id) DESC LIMIT ?");
+  q.addBindValue(limit);
+  if (!q.exec()) {
+    err_ = "呼号去重失败: " + q.lastError().text();
+    return out;
+  }
+  while (q.next()) out << q.value(0).toString();
+  return out;
+}
+
 std::optional<Qso> HamLogDb::getById(int64_t id) const {
   if (!open()) return std::nullopt;
   QSqlQuery q(QSqlDatabase::database("radio_logbook"));

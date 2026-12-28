@@ -56,6 +56,8 @@ class HamLogDb {
   // 模糊搜索（对齐原版 HamLog AutoDeal.search：Callsign/QTH/Device/Remarks
   // 四字段 %kw%；空串=全部，按日期时间倒序）
   std::vector<Qso> search(const QString& keyword, int limit = 500) const;
+  // 去重呼号（新→旧），补全与 DXCC 计数的数据源。
+  QStringList distinctCallsigns(int limit = 5000) const;
   std::optional<Qso> getById(int64_t id) const;
   bool update(const Qso& q);       // 按 id 全字段更新
   bool remove(int64_t id);

@@ -5,6 +5,7 @@ find_package(Qt6 REQUIRED COMPONENTS Core)
 add_executable(radio_tests
   test_civ.cpp
   test_bands.cpp
+  test_dxcc.cpp
   test_safety.cpp
   test_transport_mock.cpp
   test_dsp.cpp
@@ -256,7 +257,7 @@ endif()
 if(TARGET radio::logbook)
   find_package(Qt6 REQUIRED COMPONENTS Sql)
   # 同上：qt_test_app.h 堆分配 app（#106 对症修复）
-  add_executable(radio_logbook_tests test_logbook.cpp test_qsl_upload.cpp)
+  add_executable(radio_logbook_tests test_logbook.cpp test_qsl_upload.cpp test_qrz_lookup.cpp)
   target_include_directories(radio_logbook_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_SOURCE_DIR}/apps/desktop")

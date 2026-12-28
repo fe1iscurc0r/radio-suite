@@ -129,3 +129,23 @@ TEST_CASE("bandForFreq maps ADIF official bands incl. WARC and edges",
   CHECK(bandForFreq(0.0) == "");
   CHECK(bandForFreq(-1.0) == "");
 }
+
+TEST_CASE("distinctCallsigns dedups newest-first for autocomplete", "[logbook][sqlite]") {
+  qtTestApp();
+  QTemporaryDir dir;
+  REQUIRE(dir.isValid());
+  radio::logbook::HamLogDb db(makeTemporaryDatabase(dir));
+  auto q = sampleQso();
+  q.callsign = "BG1TEST";
+  REQUIRE(db.insert(q));
+  q.callsign = "JA1ABC";
+  REQUIRE(db.insert(q));
+  q.callsign = "BG1TEST";  // 重复呼号
+  q.time_hhmm = "2359";
+  REQUIRE(db.insert(q));
+  const auto calls = db.distinctCallsigns();
+  CHECK(calls.size() == 2);              // 去重
+  CHECK(calls.first() == "BG1TEST");     // 最后一次录入（MAX(id)）在前
+  CHECK(db.distinctCallsigns(1).size() == 1);  // limit 生效
+}
+
