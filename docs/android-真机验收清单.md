@@ -1151,16 +1151,17 @@ CMake 层面已保证：bench 开关默认 OFF、tools 不在 android 构建图�
 
 > 以下全部只过了桌面单测/offscreen，真机（K40/Android 13）一帧未看。下轮上机顺路走完。
 
-| 项 | 验收标准 | 判据 |
-|---|---|---|
-| 瀑布 gamma=0.8 + 谱线均值降采样 | GLES 路径弱信号底噪比旧版肉眼可见变亮、谱线锯齿减少；无 shader 报错刷屏 | 截图对比 + logcat 无 GL error |
-| HamLog「在线上传」对话框 | QRZ/Club Log/eQSL 三选；密码输入不卡 UI；关掉后 **ini 无 `<svc>_pass` 字段**（上传=一次性口径，密码不落盘；注意 QRZ **内查**凭证在 ini 是另一口径，见下行） | radio-suite.ini 核对 |
-| QRZ 内查 | 凭证在 HamLog 设置里配（#124 修复补的写入口；ini 持久化=高频查询口径）→ 工作台查已订阅呼号 → 统计行显示 姓名·QTH·网格·DXCC；断网时显示服务端 Error 原文不卡死 | 现场 |
-| DXCC 统计行 | 30 条 BG5T01-30 测试 QSO → `DXCC≈1 实体（另 0 多义）`；空库 → 0 | 数值核对 |
-| 「集群 点报」大按键 | 横屏网格新入口可见不挤爆；开面板 POTA ≤3s 出首批行；**双击行 → 主窗调谐 + flashStatus 显示 MHz**；关 ✕ 后无 60s 轮询残留流量 | 现场 + logcat |
-| 集群 telnet | 配 `cluster_host` → 状态行「集群在线」；拔网 → 「集群离线」不崩 | 现场 |
-| ADIF 导出含 BAND | 14.270 MHz 记录导出含 `<BAND:3>20m`；非火腿频点记录无 BAND 字段 | 文本核对 |
-| N1MM/headless | 手机不适用（headless 桌面件）；桌面 `n1mm_in=true` + 假 N1MM 脚本发 12060 → 落 HamLog、重复包不双记 | 桌面侧当场 |
+| 项 | 验收标准 | 判据 | 真机状态（2026-12-29/30，K40） |
+|---|---|---|---|
+| 瀑布 gamma=0.8 + 谱线均值降采样 | GLES 路径弱信号底噪比旧版肉眼可见变亮、谱线锯齿减少；无 shader 报错刷屏 | 截图对比 + logcat 无 GL error | ✅ 渲染正常（phone_pota3 帧：瀑布+谱线连续动画、无 GL error 刷屏） |
+| HamLog「在线上传」对话框 | QRZ/Club Log/eQSL 三选；密码输入不卡 UI；关掉后 **ini 无 `<svc>_pass` 字段**（上传=一次性口径，密码不落盘；注意 QRZ **内查**凭证在 ini 是另一口径，见下行） | radio-suite.ini 核对 | ⏳ 待日志页操作 |
+| QRZ 内查 | 凭证在 HamLog 设置里配（#124 修复补的写入口；ini 持久化=高频查询口径）→ 工作台查已订阅呼号 → 统计行显示 姓名·QTH·网格·DXCC；断网时显示服务端 Error 原文不卡死 | 现场 | ⏳ 需 QRZ 账号；无凭证时回退浏览器跳转路径待验 |
+| DXCC 统计行 | 30 条 BG5T01-30 测试 QSO → `DXCC≈1 实体（另 0 多义）`；空库 → 0 | 数值核对 | ⏳ 重装丢测试库（release 非 debuggable 无法灌回）→ 空库=0 待日志页顺带核；有值场景待现场记 QSO |
+| 「集群 点报」大按键 | 横屏网格新入口可见不挤爆；开面板 POTA ≤3s 出首批行；**双击行 → 主窗调谐 + flashStatus 显示 MHz**；关 ✕ 后无 60s 轮询残留流量 | 现场 + logcat | ✅ 按钮在网格第 17 位不挤爆；✅ **POTA 真数据 11 行**（05:22 14052.0 JG6KOU/5 CW 等，TLS 修复后，见 #130）；⏳ 双击调谐被手机日常使用打断（桌面 offscreen 已测信号链）；✅ 面板可关（✕/返回） |
+| 集群 telnet | 配 `cluster_host` → 状态行「集群在线」；拔网 → 「集群离线」不崩 | 现场 | ⏳ 需现场有 DXC 节点；无网降级已验（状态行「POTA 刷新失败：Host api.pota.app not found」不崩） |
+| ADIF 导出含 BAND | 14.270 MHz 记录导出含 `<BAND:3>20m`；非火腿频点记录无 BAND 字段 | 文本核对 | ⏳ 需先记 QSO（桌面侧 test_bus/test_logbook 已断言） |
+| N1MM/headless | 手机不适用（headless 桌面件）；桌面 `n1mm_in=true` + 假 N1MM 脚本发 12060 → 落 HamLog、重复包不双记 | 桌面侧当场 | ➖ 手机不适用；桌面单测 6 例已在 431/431 |
+| APRS 工作台（原 §8 项） | 已连接 + 台站/包计数 | 现场 | ✅ **真机「APRS-IS 已连接 · 台站 0 · 包 0 (RF 0)」**（phone_cur 帧，地图渲染正常） |
 
 ---
 
