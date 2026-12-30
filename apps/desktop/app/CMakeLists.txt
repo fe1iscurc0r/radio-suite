@@ -64,6 +64,19 @@ else()
   add_executable(radio-suite ${APP_SRC})
 endif()
 
+# 安卓 TLS：Qt 安装包因法律原因不带 OpenSSL 库，qopensslbackend 插件运行时找不到
+# libssl/libcrypto → HTTPS 全部 "TLS initialization failed"（真机 POTA 轮询实测，
+# 桌面 offscreen 单测测不出）。按 Qt 官方文档接 KDAB/android_openssl 预编译库。
+if(ANDROID)
+  include(FetchContent)
+  FetchContent_Declare(android_openssl
+    DOWNLOAD_EXTRACT_TIMESTAMP true
+    URL https://github.com/KDAB/android_openssl/archive/refs/heads/master.zip)
+  FetchContent_MakeAvailable(android_openssl)
+  include(${android_openssl_SOURCE_DIR}/android_openssl.cmake)
+  add_android_openssl_libraries(radio-suite)
+endif()
+
 target_link_libraries(radio-suite PRIVATE
   Qt6::Widgets
   Qt6::OpenGLWidgets
