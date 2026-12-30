@@ -276,9 +276,16 @@ bool BusServer::start(const Config& cfg, QString* error) {
       const auto f = [&q](const char* k) { return q.value(k).toString(); };
       field("CALL", f("callsign"));
       field("STATION_CALLSIGN", f("station_callsign"));
-      const double mhz = f("freq_mhz").toDouble();
+      // 频率两种字段名都认：freq_mhz（PWA 旧例）与 freq（Hz，POST 实测口径）——
+      // 只认其一会让 FREQ/BAND 静默丢失（LoTW 拒收正根因，端到端 curl 抓到）。
+      double mhz = f("freq_mhz").toDouble();
+      if (mhz <= 0.0) {
+        const QJsonValue fv = q.value("freq");
+        const double hz = fv.isString() ? fv.toString().toDouble() : fv.toDouble();
+        mhz = hz / 1e6;
+      }
       if (mhz > 0) {
-        field("FREQ", f("freq_mhz"));
+        field("FREQ", QString::number(mhz, 'f', 6));
         const auto band =
             radio::core::bandFor(static_cast<uint64_t>(std::llround(mhz * 1e6)));
         if (band) field("BAND", QString::fromLatin1(band->name));
