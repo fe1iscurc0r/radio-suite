@@ -408,6 +408,22 @@ include 双根：`apps/desktop` + `libs/dsp`（`core/xxx.h`、`dsp/xxx.h` 前缀
 - 坑记（新）：`QStringLiteral` 单参宏（MSVC 宽容/GCC 红，#122 已修）；`QUrl url(QLatin1String(x))` most-vexing-parse → 用花括号；POTA `spotTime` 裸串按本地时区解析的陷阱 → 显式 UTC；macOS runner 排队 cancel 属平台噪音。
 - 未做（有意）：RBN 直连（无公开稳定 API，走 POTA 转源）；竞赛模块本体（立场=互操作）；QRZ 照片渲染（v1 文本面）。
 
+### 观察级 + 主干合并 + 真机轮（2026-12-28 ~ 12-30）
+
+| PR | 内容 | 备注 |
+|----|------|------|
+| #127 | 瀑布谱线均值降采样（`downsampleDb` 分路：谱线均值/瀑布 max）+ 亮度 gamma（默认 1.0，主窗 0.8）+ 修 inv_span 单位混用 | 调研四件套另两件（帧历史重绘/30fps）证实既有 |
+| #128 | STRIPE 式占用判定：`ScanEvidenceParams` 子带连续 run 证据 + `ChannelOccupancy` 施密特去毛刺（arm 2/release 5，仅实时连扫累积） | GCC 拒 `explicit C(Params p = {})` 类内默认参（MSVC 宽容）→ 拆双构造 |
+| #129 | **修 tip-of-main 编不过**：#126/#125 冲突拼接把 LOGBOOK/CLUSTER 预处理块做成嵌套缺 endif | 合并后必须真跑一遍，「merged ≠ 证据」 |
+| #130 | **安卓 TLS 缺库**：Qt 安装包依法不带 OpenSSL，`qopensslbackend` 运行时找不到 libssl/libcrypto → 真机 POTA 全报 "TLS initialization failed"；按 Qt 官方文档接 KDAB/android_openssl（FetchContent，仅 ANDROID） | APK 31.6→36MB；真机复验 POTA 11 行真数据 |
+| #131 | **总线 ADIF 丢 FREQ/BAND**：`POST /api/qso {"freq":14270000}`（Hz，PWA/MCP 实际形状）只认 `freq_mhz` → 静默丢；双字段名兼容 + FREQ 统一 6 位小数 | 单测全绿也漏（只测了 freq_mhz 形状）；headless curl E2E 抓到 |
+
+- 合并：#122–#131 全部按序进 main（`b01492c`）。#124/#125/#126 有同线冲突（logbook/tests CMake 源列表、main.cpp 装配区、i18n 锚），解法=并集/取 main 重放增量；#129 即合并后遗症修复。main tip 实测 **432/432**、i18n 0 缺失。
+- 真机（K40，release 签名包经 `pm install` 绕过 MIUI `INSTALL_FAILED_USER_RESTRICTED`）：mock 链路启动/瀑布 GLES 渲染/分页导航/集群按钮入网格/**POTA 真数据 11 行**/无网降级诚实/**APRS-IS 已连接** 全过。详见验收清单 8b 节。
+- 真机遗留（手机暂不可用时挂起）：集群行双击→调谐（桌面 offscreen 信号链已测）；QRZ 内查（需 XML 订阅账号）；DXCC 计数（重装丢测试库，现场记 1 条即可）；50003/APRS 射频侧（需电台）。
+- 教训（本轮新增）：**offscreen 单测与 CI 覆盖不到的两类真 bug**——①平台运行时差异（安卓 TLS 后端缺库，桌面走系统 TLS）；②接口形状漂移（单测用 freq_mhz、真实客户端发 freq Hz）。端到端冒烟（headless curl、真机装包）必须常备。MIUI 弹窗可用像素定位+`input tap` 注入；uiautomator 在 MIUI 上因主题缺失会挂。
+- 手机侧安装备忘：release 包非 debuggable → 不能 run-as 灌库；卸载重装会丢 AppData（Log.db/ini）；`adb install` 被 MIUI 拦时走 `push /data/local/tmp + pm install`。
+
 ## 6. 构建与验证（本机环境）
 
 ```bash
