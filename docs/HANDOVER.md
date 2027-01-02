@@ -420,7 +420,7 @@ include 双根：`apps/desktop` + `libs/dsp`（`core/xxx.h`、`dsp/xxx.h` 前缀
 
 - 合并：#122–#131 全部按序进 main（`b01492c`）。#124/#125/#126 有同线冲突（logbook/tests CMake 源列表、main.cpp 装配区、i18n 锚），解法=并集/取 main 重放增量；#129 即合并后遗症修复。main tip 实测 **432/432**、i18n 0 缺失。
 - 真机（K40，release 签名包经 `pm install` 绕过 MIUI `INSTALL_FAILED_USER_RESTRICTED`）：mock 链路启动/瀑布 GLES 渲染/分页导航/集群按钮入网格/**POTA 真数据 11 行**/无网降级诚实/**APRS-IS 已连接** 全过。详见验收清单 8b 节。
-- 真机遗留（手机暂不可用时挂起）：集群行双击→调谐（桌面 offscreen 信号链已测）；QRZ 内查（需 XML 订阅账号）；DXCC 计数（重装丢测试库，现场记 1 条即可）；50003/APRS 射频侧（需电台）。
+- 真机 2027-01-02 复跑（§8b）：集群 POTA 22 条真数据、双击行→调谐 14.270→7.074000 MHz、记 QSO→ADIF 导出 `<BAND:3>20m`+`<FREQ:9>14.270000` 全通过。剩余：QRZ 内查（需 XML 订阅账号，桌面工作台部件）；DXCC 统计行=桌面 HamLog 工作台部件（真机日志页无此入口；真机已验记 QSO 落库）；50003/APRS 射频侧（需电台）。
 - 教训（本轮新增）：**offscreen 单测与 CI 覆盖不到的两类真 bug**——①平台运行时差异（安卓 TLS 后端缺库，桌面走系统 TLS）；②接口形状漂移（单测用 freq_mhz、真实客户端发 freq Hz）。端到端冒烟（headless curl、真机装包）必须常备。MIUI 弹窗可用像素定位+`input tap` 注入；uiautomator 在 MIUI 上因主题缺失会挂。
 - 手机侧安装备忘：release 包非 debuggable → 不能 run-as 灌库；卸载重装会丢 AppData（Log.db/ini）；`adb install` 被 MIUI 拦时走 `push /data/local/tmp + pm install`。
 
